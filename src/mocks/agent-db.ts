@@ -6,7 +6,7 @@ type S = components["schemas"];
 export interface AgentMockState {
   profiles: S["AgentProfileVersion"][];
   canary: { version: number; percent: number } | null;
-  settings: { enabled: boolean; handoffThreshold: number };
+  settings: { enabled: boolean; handoffThreshold: number; handoffTriggers: S["AiSettings"]["handoffTriggers"] };
   draft: S["OnboardingSubmission"] | null;
   submissions: S["OnboardingSubmission"][];
   integrations: S["Integration"][];
@@ -146,7 +146,11 @@ export function createAgentState(now: number): AgentMockState {
       },
     ],
     canary: null,
-    settings: { enabled: true, handoffThreshold: 70 },
+    settings: {
+      enabled: true,
+      handoffThreshold: 70,
+      handoffTriggers: { lead_requested_human: true, out_of_policy_negotiation: true, complaint_or_sensitive: true, knowledge_gap: true },
+    },
     draft: null,
     submissions: [],
     integrations: [
