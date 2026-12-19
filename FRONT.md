@@ -24,6 +24,10 @@ Desenho em `~/crm-whatsapp/docs/onboarding-and-connectors.md`.
 - **Formulário do cérebro**: assistente em etapas gerado a partir da definição que a API entrega (seções comuns + bloco do segmento: clínica, imobiliária, educação, genérico), com rascunho, progresso, upload de materiais e histórico de versões. Sem o formulário enviado, o painel mostra que a IA está desligada e leva o gestor até ele.
 - **Configuração > Conectores**: cartões por conector (IA Claude com chave e modelos, embeddings, transcrição, WhatsApp, Meta, Google Ads, Google Calendar), status, botão Testar conexão, segredo sempre mascarado (só os 4 últimos caracteres). Seção **Servidores MCP**: cadastrar servidor, descobrir ferramentas, ligar/desligar cada uma, modo leitura ou ação.
 
+## Decisões
+- Sessão: o JWT (12 h, sem refresh) fica em `localStorage` para sobreviver a recarregar a página e sincronizar abas. Fica exposto a XSS: antes do deploy, configurar Content-Security-Policy (headers no `next.config.ts`) e não usar `dangerouslySetInnerHTML` com conteúdo de lead.
+- Mocks (MSW) só entram com `NEXT_PUBLIC_API_MOCKING=enabled` (`pnpm dev:mock`); o build de produção não leva código de mock nem o service worker.
+
 ## Git
 - Remoto: https://github.com/Asafe-Escobar/IABIO-FRONT (público). `main` protegida: só entra por pull request; nunca commitar nem dar push nela.
 - Uma branch por bloco de trabalho, sempre separada:
