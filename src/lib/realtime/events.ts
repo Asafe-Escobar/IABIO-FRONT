@@ -18,6 +18,10 @@ export interface InstanceUpdated {
   phone?: string;
   /** Present while pairing. */
   qr?: string;
+  /** Raw gateway health (not the screen label of GET /v1/instances). */
+  healthStatus?: "ok" | "throttled" | "followups_paused" | "sending_paused" | "paused" | "blocked";
+  /** Number Guard action that caused the update; reload instances and events when present. */
+  guardEvent?: { signal: string; action: string; value: number | null; threshold: number | null };
 }
 
 /**

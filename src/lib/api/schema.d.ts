@@ -5061,7 +5061,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Números com rampa atual (regras de @crm/shared), sinais das últimas 24 h e resumo da página (inclui a tabela da rampa). */
+        /** @description Números lidos do gateway (cache de 15 s; cópia antiga se o gateway cair, 503 sem cópia): rampa, status, sinais das últimas 24 h, totais e tabela da rampa. */
         get: {
             parameters: {
                 query?: never;
@@ -5164,7 +5164,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Eventos do Number Guard, mais recentes primeiro. */
+        /** @description Eventos do Number Guard (do gateway), mais recentes primeiro. */
         get: {
             parameters: {
                 query?: {
@@ -5262,7 +5262,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Pausa o envio do número (padrão 24 h). O gateway respeita `sendingPausedUntil`. */
+        /** @description Pausa o envio do número no gateway (até retomar). */
         post: {
             parameters: {
                 query?: never;
@@ -5272,14 +5272,7 @@ export interface paths {
                 };
                 cookie?: never;
             };
-            requestBody: {
-                content: {
-                    "application/json": {
-                        /** @default 1440 */
-                        minutes?: number;
-                    };
-                };
-            };
+            requestBody?: never;
             responses: {
                 /** @description Default Response */
                 204: {
