@@ -93,15 +93,21 @@ export function createAgentHandlers({ url, authenticate, errorBody }: Helpers) {
       if (state().canary?.version === target.version) state().canary = null;
       return HttpResponse.json(target);
     }),
-    http.get(url("/v1/settings/ai"), ({ request }) => deny(request, MANAGERS) ?? HttpResponse.json(aiSettings())),
+    http.get(url("/v1/settings/ai"), ({ request }) => deny(request, ["admin", "manager", "agent"]) ?? HttpResponse.json(aiSettings())),
     http.put(url("/v1/settings/ai"), async ({ request }) => {
       const denied = deny(request, ADMIN);
       if (denied) return denied;
-      const body = (await request.json()) as { enabled?: boolean; handoffThreshold?: number };
+      const body = (await request.json()) as {
+        enabled?: boolean;
+        handoffThreshold?: number;
+        handoffTriggers?: Partial<S["AiSettings"]["handoffTriggers"]>;
+      };
       if (body.enabled && !aiSettings().canEnable) {
         return HttpResponse.json(errorBody("CONFLICT", "Envie o formulário do cérebro antes de ligar a IA"), { status: 409 });
       }
-      Object.assign(state().settings, body);
+      const { handoffTriggers, ...rest } = body;
+      Object.assign(state().settings, rest);
+      Object.assign(state().settings.handoffTriggers, handoffTriggers);
       return HttpResponse.json(aiSettings());
     }),
     http.post(url("/v1/brain/playground"), async ({ request }) => {
@@ -334,6 +340,104 @@ export function createAgentHandlers({ url, authenticate, errorBody }: Helpers) {
       if (body.mode) tool.mode = body.mode;
       if (body.enabled !== undefined) Object.assign(tool, { enabled: body.enabled, enabledAt: body.enabled ? new Date().toISOString() : null });
       return HttpResponse.json(item);
+    }),
+
+    http.get(url("/v1/instances"), ({ request }) => {
+      const denied = deny(request, MANAGERS);
+      if (denied) return denied;
+      const items = state().instances;
+      return HttpResponse.json({
+        items,
+        summary: {
+          connected: items.filter((item) => item.status === "CONNECTED" && item.healthStatus !== "reserve").length,
+          reserves: items.filter((item) => item.healthStatus === "reserve").length,
+          pausedByGuard90d: 0,
+          messagesSentToday: 412,
+          rampTiers: [
+            { fromDay: 0, maxNewConversationsPerDay: 20, maxMessagesPerMinute: 4 },
+            { fromDay: 7, maxNewConversationsPerDay: 40, maxMessagesPerMinute: 6 },
+            { fromDay: 14, maxNewConversationsPerDay: 80, maxMessagesPerMinute: 8 },
+            { fromDay: 30, maxNewConversationsPerDay: 150, maxMessagesPerMinute: 10 },
+          ],
+        },
+      });
+    }),
+    http.get(url("/v1/instances/events"), ({ request }) => {
+      const denied = deny(request, MANAGERS);
+      if (denied) return denied;
+      const instanceId = new URL(request.url).searchParams.get("instanceId");
+      return HttpResponse.json({ items: state().guardEvents.filter((event) => !instanceId || event.instanceId === instanceId) });
+    }),
+    ...(["pause", "resume"] as const).map((action) =>
+      http.post(url(`/v1/instances/:id/${action}`), ({ request, params }) => {
+        const denied = deny(request, ADMIN);
+        if (denied) return denied;
+        const item = state().instances.find((candidate) => candidate.id === params.id);
+        if (!item) return notFound("Número");
+        if (action === "pause") Object.assign(item, { healthStatus: "paused", status: "PAUSED" });
+        else Object.assign(item, { healthStatus: "healthy", status: "CONNECTED", sendingPausedUntil: null });
+        return new HttpResponse(null, { status: 204 });
+      }),
+    ),
+
+    http.post(url("/v1/instances"), async ({ request }) => {
+      const denied = deny(request, ADMIN);
+      if (denied) return denied;
+      const body = (await request.json()) as { label?: string };
+      const created: S["InstanceHealth"] = {
+        ...state().instances[0]!,
+        id: mockId(),
+        label: body.label ?? null,
+        phone: null,
+        status: "DISCONNECTED",
+        healthStatus: "ramp",
+        connectedSince: null,
+        daysConnected: 0,
+        ramp: { tierIndex: 0, maxNewConversationsPerDay: 20, maxMessagesPerMinute: 4, throttleFactor: 1, throttledToZero: false },
+        newConversationsToday: 0,
+        unansweredRate24h: null,
+        optOutRate24h: null,
+        recentAlerts: false,
+      };
+      state().instances.push(created);
+      return HttpResponse.json({ id: created.id, label: created.label, status: created.status }, { status: 201 });
+    }),
+    http.post(url("/v1/instances/:id/pair"), async ({ request, params }) => {
+      const denied = deny(request, ADMIN);
+      if (denied) return denied;
+      const item = state().instances.find((candidate) => candidate.id === params.id);
+      if (!item) return notFound("Número");
+      const body = (await request.json()) as { method?: "qr" | "code"; phone?: string };
+      if (body.method === "code" && !body.phone) {
+        return HttpResponse.json(errorBody("VALIDATION_ERROR", "phone é obrigatório no método code"), { status: 400 });
+      }
+      item.status = "PAIRING";
+      const expiresAt = new Date(Date.now() + 60_000).toISOString();
+      return HttpResponse.json(
+        body.method === "code" ? { method: "code" as const, code: "ABCD1234", expiresAt } : { method: "qr" as const, qr: `2@mock-qr-${item.id}`, expiresAt },
+      );
+    }),
+    http.post(url("/v1/knowledge-docs/upload"), async ({ request }) => {
+      const denied = deny(request, MANAGERS);
+      if (denied) return denied;
+      const form = await request.formData();
+      const file = form.get("file");
+      if (!(file instanceof File) || !/\.(pdf|txt|md|csv)$/i.test(file.name)) {
+        return HttpResponse.json(errorBody("UNPROCESSABLE", "Formato não suportado: envie PDF com texto, TXT, MD ou CSV"), { status: 422 });
+      }
+      const now = new Date().toISOString();
+      const title = form.get("title");
+      const doc = {
+        id: mockId(),
+        title: typeof title === "string" && title ? title : file.name,
+        content: await file.text(),
+        sourceUrl: null,
+        active: true,
+        createdAt: now,
+        updatedAt: now,
+      };
+      mockDb.knowledgeDocs.unshift(doc);
+      return HttpResponse.json(doc, { status: 201 });
     }),
   ];
 }

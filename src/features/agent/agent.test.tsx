@@ -16,7 +16,8 @@ vi.mock("next/navigation", () => ({
 
 describe("agent profile mapping", () => {
   it("rejects weights above 100 and keeps other profile fields", () => {
-    const base = { personaName: "Ana", tone: "direto", conversationGoal: "", handoffThreshold: 70 };
+    const handoffTriggers = { lead_requested_human: true, out_of_policy_negotiation: true, complaint_or_sensitive: true, knowledge_gap: true };
+    const base = { personaName: "Ana", tone: "direto", conversationGoal: "", handoffThreshold: 70, handoffTriggers };
     const over = { ...base, criteria: [{ field: "a", label: "A", description: "", weight: 60 }, { field: "", label: "B", description: "", weight: 50 }] };
     expect(agentFormSchema.safeParse(over).success).toBe(false);
 
@@ -47,6 +48,7 @@ describe("agent page", () => {
     await user.click(screen.getByRole("button", { name: "Direto" }));
     await user.click(screen.getByRole("button", { name: "Adicionar critério" }));
     await user.type(screen.getByLabelText("Critério 6"), "Tem telhado livre");
+    await user.click(screen.getByRole("checkbox", { name: /Reclamação ou irritação/ }));
     await user.click(screen.getByRole("button", { name: "Salvar alterações" }));
     // Weights already sum 100: the new criterion has weight 0, so it saves.
     await waitFor(() => expect(mockDb.agent.profiles.find((item) => item.isActive)?.version).toBe(13));
@@ -54,6 +56,7 @@ describe("agent page", () => {
     expect(saved.persona).toMatchObject({ name: "Luz", tone: "direto" });
     expect(saved.qualificationCriteria.at(-1)).toMatchObject({ label: "Tem telhado livre", field: "tem_telhado_livre" });
     expect(await screen.findByText(/Prompt versão 13/)).toBeInTheDocument();
+    expect(mockDb.agent.settings.handoffTriggers.complaint_or_sensitive).toBe(false);
   });
 
   it("blocks saving when the weights pass 100", async () => {
@@ -69,6 +72,7 @@ describe("agent page", () => {
     expect(mockDb.agent.profiles).toHaveLength(1);
     // Managers cannot change the threshold (admin only in the API).
     expect(screen.getByLabelText("Score mínimo para transferir")).toBeDisabled();
+    expect(screen.getByRole("checkbox", { name: /Reclamação ou irritação/ })).toBeDisabled();
   });
 
   it("tests with 10% of conversations and ends the test", async () => {

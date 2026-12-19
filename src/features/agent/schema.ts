@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import type { AgentProfile, AgentProfileInput } from "./hooks";
+import type { AgentProfile, AgentProfileInput, AiSettings } from "./hooks";
 
 export const TONES = [
   { value: "consultivo", label: "Consultivo" },
@@ -23,6 +23,12 @@ export const agentFormSchema = z
     conversationGoal: z.string().trim().max(4000),
     criteria: z.array(criterionSchema).max(20),
     handoffThreshold: z.number().int().min(0).max(100),
+    handoffTriggers: z.object({
+      lead_requested_human: z.boolean(),
+      out_of_policy_negotiation: z.boolean(),
+      complaint_or_sensitive: z.boolean(),
+      knowledge_gap: z.boolean(),
+    }),
   })
   .refine((values) => values.criteria.reduce((sum, item) => sum + item.weight, 0) <= 100, {
     path: ["criteria"],
@@ -31,7 +37,10 @@ export const agentFormSchema = z
 
 export type AgentFormValues = z.infer<typeof agentFormSchema>;
 
-export function toFormValues(profile: AgentProfile, handoffThreshold: number): AgentFormValues {
+export function toFormValues(
+  profile: AgentProfile,
+  { handoffThreshold, handoffTriggers }: Pick<AiSettings, "handoffThreshold" | "handoffTriggers">,
+): AgentFormValues {
   return {
     personaName: profile.persona.name,
     tone: profile.persona.tone || "consultivo",
@@ -43,6 +52,7 @@ export function toFormValues(profile: AgentProfile, handoffThreshold: number): A
       weight: item.weight,
     })),
     handoffThreshold,
+    handoffTriggers,
   };
 }
 
