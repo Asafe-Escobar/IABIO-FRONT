@@ -20,6 +20,13 @@ Produto em português do Brasil; código em inglês.
 8. Placeholders para Configuração do agente, Auditoria da IA e Saúde dos números (dependem de serviços ainda não construídos).
 
 ## Git
-- Remoto: https://github.com/Asafe-Escobar/IABIO-FRONT. Nunca commitar nem dar push na `main` (protegida).
-- Trabalho na branch `feat/web-app`; o orquestrador faz push e PR.
+- Remoto: https://github.com/Asafe-Escobar/IABIO-FRONT (público). `main` protegida: só entra por pull request; nunca commitar nem dar push nela.
+- Uma branch por bloco de trabalho, sempre separada:
+  1. `feat/web-setup`: Next.js, Tailwind, shadcn/ui, cliente da API com tipos gerados, login e layout autenticado.
+  2. `feat/web-inbox`: inbox e tempo real.
+  3. `feat/web-pipeline`: kanban e ficha do lead.
+  4. `feat/web-handoffs-knowledge`: fila de handoffs e base de conhecimento.
+  5. `feat/web-admin`: usuários e telas provisórias.
+- Cada branch nasce da anterior (a primeira nasce da `main`): `git switch -c <nova>` a partir da branch do bloco anterior já commitado. Correções de bloco já entregue vão em `fix/...`.
+- O agente não dá push: o orquestrador envia cada branch e abre um PR por bloco.
 - Nada de segredos no repositório.
