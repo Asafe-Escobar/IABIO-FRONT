@@ -48,7 +48,7 @@ describe("AppShell + PageGuard", () => {
     renderShell();
     const nav = screen.getAllByRole("navigation", { name: "Navegação principal" })[0]!;
     expect(within(nav).getByRole("link", { name: "Usuários" })).toBeInTheDocument();
-    expect(within(nav).getByRole("link", { name: "Configuração do agente" })).toBeInTheDocument();
+    expect(within(nav).getByRole("link", { name: "Agente de IA" })).toBeInTheDocument();
   });
 
   it("blocks pages the role cannot access", () => {
@@ -63,7 +63,7 @@ describe("AppShell + PageGuard", () => {
     signIn("manager");
     renderShell();
     const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: /Menu do usuário/ }));
+    await user.click(screen.getAllByRole("button", { name: /Menu do usuário/ })[0]!);
     await user.click(await screen.findByRole("menuitem", { name: "Sair" }));
     expect(getSessionSnapshot()).toBeNull();
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/login"));

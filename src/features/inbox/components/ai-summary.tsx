@@ -12,18 +12,18 @@ export function AiSummary({ conversation }: { conversation: Conversation }) {
   const contentId = useId();
 
   return (
-    <section aria-label="Resumo da IA" className="border-b bg-sky-50/70 px-3 py-2 sm:px-4 dark:bg-sky-950/40">
+    <section aria-label="Resumo da IA" className="border-b bg-ai-summary px-3 py-2 sm:px-4 xl:hidden">
       <button
         type="button"
         onClick={() => setOpen((value) => !value)}
         aria-expanded={open}
         aria-controls={contentId}
-        className="flex w-full items-center gap-2 rounded-sm text-left text-xs font-semibold text-sky-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:text-sky-100"
+        className="flex w-full items-center gap-2 rounded-sm text-left text-xs font-semibold text-ai focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <SparklesIcon className="size-3.5" aria-hidden />
         Resumo da IA
         {conversation.aiTurnCount > 0 ? (
-          <span className="font-normal text-sky-800/80 dark:text-sky-200/80">
+          <span className="font-normal text-ai/80">
             · {conversation.aiTurnCount} {conversation.aiTurnCount === 1 ? "turno" : "turnos"}
           </span>
         ) : null}
@@ -31,7 +31,7 @@ export function AiSummary({ conversation }: { conversation: Conversation }) {
       </button>
       <div id={contentId} hidden={!open} className="pt-1.5">
         {conversation.summary ? (
-          <p className="max-h-32 overflow-y-auto whitespace-pre-wrap text-sm text-sky-950 dark:text-sky-50">
+          <p className="max-h-32 overflow-y-auto whitespace-pre-wrap text-sm">
             {conversation.summary}
           </p>
         ) : (

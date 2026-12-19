@@ -9,4 +9,7 @@ export type ConversationPage =
 export type MessagePage =
   paths["/v1/conversations/{id}/messages"]["get"]["responses"][200]["content"]["application/json"];
 
-export type ConversationFilter = ConversationStatus | "all";
+/** Inbox filters from docs/design: Todas, IA atendendo, Aguardando humano, Comigo. */
+export type ConversationFilter = "all" | "ai" | "waiting" | "mine";
+export type ConversationCounts =
+  paths["/v1/conversations/counts"]["get"]["responses"][200]["content"]["application/json"];

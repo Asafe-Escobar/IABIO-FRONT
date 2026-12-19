@@ -1,7 +1,7 @@
 "use client";
 
 import { Loader2Icon, SendHorizontalIcon } from "lucide-react";
-import { useId, useState } from "react";
+import { useId } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -16,10 +16,12 @@ interface ComposerProps {
   conversationId: string;
   /** Why sending is not possible right now, or null when it is. */
   blockedReason: React.ReactNode | null;
+  /** Draft text, owned by the conversation view so the AI suggestion can fill it. */
+  text: string;
+  onTextChange: (text: string) => void;
 }
 
-export function Composer({ conversationId, blockedReason }: ComposerProps) {
-  const [text, setText] = useState("");
+export function Composer({ conversationId, blockedReason, text, onTextChange: setText }: ComposerProps) {
   const send = useSendMessage(conversationId);
   const hintId = useId();
   const trimmed = text.trim();
@@ -35,16 +37,22 @@ export function Composer({ conversationId, blockedReason }: ComposerProps) {
   };
 
   if (blockedReason) {
+    // docs/design: the input stays visible, disabled, with the reason as its text.
     return (
-      <div role="status" className="border-t bg-background px-3 py-3 text-sm text-muted-foreground sm:px-4">
-        {blockedReason}
+      <div className="flex items-center gap-2 border-t bg-card px-3 py-3 sm:px-5">
+        <p role="status" className="min-h-10 flex-1 rounded-lg border bg-muted/50 px-3 py-2.5 text-sm text-muted-foreground">
+          {blockedReason}
+        </p>
+        <Button type="button" size="icon" variant="secondary" disabled aria-label="Enviar mensagem">
+          <SendHorizontalIcon aria-hidden />
+        </Button>
       </div>
     );
   }
 
   return (
     <form
-      className="border-t bg-background px-3 py-3 sm:px-4"
+      className="border-t bg-card px-3 py-3 sm:px-5"
       onSubmit={(event) => {
         event.preventDefault();
         submit();

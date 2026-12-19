@@ -47,7 +47,7 @@ export function MessageList({ conversationId, currentUserId }: { conversationId:
   };
 
   return (
-    <div ref={scrollRef} onScroll={onScroll} className="min-h-0 flex-1 overflow-y-auto bg-muted/40 px-3 py-4 sm:px-6">
+    <div ref={scrollRef} onScroll={onScroll} className="min-h-0 flex-1 overflow-y-auto bg-background px-3 py-4 sm:px-6">
       {query.isPending ? (
         <div role="status" aria-live="polite" className="space-y-3">
           <span className="sr-only">Carregando mensagens…</span>
@@ -88,7 +88,7 @@ export function MessageList({ conversationId, currentUserId }: { conversationId:
                   <Fragment key={message.id}>
                     {newDay ? (
                       <div className="flex justify-center py-2">
-                        <span className="rounded-full bg-background px-3 py-1 text-xs text-muted-foreground shadow-xs">
+                        <span className="rounded-full bg-card px-3 py-1 text-xs text-muted-foreground shadow-xs">
                           {formatDayLabel(message.createdAt)}
                         </span>
                       </div>

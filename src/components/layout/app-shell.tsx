@@ -3,15 +3,18 @@
 import { MenuIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
+import { api, unwrap } from "@/lib/api";
 import { useAuth } from "@/lib/auth/auth-provider";
 import { HOME_PATH } from "@/lib/navigation";
 
 import { Brand } from "./brand";
+import { NumberStatus } from "./number-status";
 import { RealtimeIndicator } from "./realtime-indicator";
 import { SidebarNav } from "./sidebar-nav";
 import { UserMenu } from "./user-menu";
@@ -41,6 +44,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, [state.status, router]);
 
   const user = state.status === "authenticated" ? state.user : null;
+  // Inbox counter in the menu (open conversations).
+  const inboxTotal = useQuery({
+    queryKey: ["inbox", "conversations", "count"],
+    queryFn: () => unwrap(api.GET("/v1/conversations", { params: { query: { limit: 1 } } })),
+    enabled: user !== null,
+    select: (page) => page.total,
+    refetchInterval: 60_000,
+  }).data;
+  const badges = inboxTotal ? { "/inbox": inboxTotal } : undefined;
 
   return (
     <div className="flex min-h-dvh">
@@ -51,21 +63,30 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         Pular para o conteúdo
       </a>
 
-      <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col gap-6 overflow-y-auto border-r bg-sidebar px-3 py-4 lg:flex">
+      <aside className="sticky top-0 hidden h-dvh w-56 shrink-0 flex-col overflow-y-auto border-r bg-sidebar lg:flex">
         <Link
           href={HOME_PATH}
-          className="rounded-md px-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="px-6 py-6 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
         >
           <Brand />
         </Link>
-        {user ? <SidebarNav role={user.role} /> : <NavSkeleton />}
+        {user ? <SidebarNav role={user.role} badges={badges} /> : <NavSkeleton />}
+        <div className="mt-auto space-y-3 p-3">
+          {user ? (
+            <div className="flex items-center justify-between gap-2">
+              <UserMenu user={user} />
+              <RealtimeIndicator compact />
+            </div>
+          ) : null}
+          <NumberStatus />
+        </div>
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b bg-background/95 px-3 backdrop-blur sm:px-4">
+        <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b bg-background/95 px-3 backdrop-blur lg:hidden">
           <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
             <SheetTrigger asChild>
-              <Button variant="ghost" size="icon" className="lg:hidden" aria-label="Abrir menu" disabled={!user}>
+              <Button variant="ghost" size="icon" aria-label="Abrir menu" disabled={!user}>
                 <MenuIcon aria-hidden />
               </Button>
             </SheetTrigger>
@@ -76,14 +97,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 </SheetTitle>
                 <SheetDescription className="sr-only">Navegação do painel</SheetDescription>
               </SheetHeader>
-              <div className="overflow-y-auto px-3 py-2">
-                {user ? <SidebarNav role={user.role} onNavigate={() => setMobileOpen(false)} /> : null}
+              <div className="overflow-y-auto py-2">
+                {user ? <SidebarNav role={user.role} badges={badges} onNavigate={() => setMobileOpen(false)} /> : null}
+              </div>
+              <div className="mt-auto p-3">
+                <NumberStatus />
               </div>
             </SheetContent>
           </Sheet>
-          <span className="lg:hidden">
-            <Brand />
-          </span>
+          <Brand />
           <div className="ml-auto flex items-center gap-2">
             {user ? (
               <>
@@ -96,7 +118,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </header>
 
-        <main id="conteudo" tabIndex={-1} className="flex-1 p-4 focus:outline-none sm:p-6">
+        <main id="conteudo" tabIndex={-1} className="flex-1 p-4 focus:outline-none sm:p-6 lg:p-7">
           {children}
         </main>
       </div>

@@ -10,9 +10,9 @@ export const STATUS_LABELS: Record<ConversationStatus, string> = {
 
 export const FILTER_LABELS: Record<ConversationFilter, string> = {
   all: "Todas",
-  ai: "Com a IA",
-  human: "Com atendente",
-  closed: "Encerradas",
+  ai: "IA atendendo",
+  waiting: "Aguardando humano",
+  mine: "Comigo",
 };
 
 export const DELIVERY_LABELS: Record<Message["deliveryStatus"], string> = {
@@ -36,6 +36,6 @@ const TYPE_PREVIEW: Record<Message["type"], string> = {
 
 export function messagePreview(message: Pick<Message, "type" | "text" | "transcription" | "author">): string {
   const body = message.text?.trim() || message.transcription?.trim() || TYPE_PREVIEW[message.type];
-  const prefix = message.author === "ai" ? "IA: " : message.author === "human" ? "Atendente: " : "";
+  const prefix = message.author === "ai" ? "IA: " : message.author === "human" ? "Equipe: " : "";
   return prefix + body;
 }

@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { SOURCE_LABELS } from "@/lib/domain/opportunity";
 import { cn } from "@/lib/utils";
 
 import { lastActivityAt } from "../cache";
@@ -23,21 +24,24 @@ export function ConversationListItem({ conversation, selected }: { conversation:
       href={`/inbox/${conversation.id}`}
       aria-current={selected ? "page" : undefined}
       className={cn(
-        "flex gap-3 border-b px-3 py-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-        selected ? "bg-accent" : "hover:bg-accent/50",
+        "flex gap-3 border-b px-5 py-4 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+        selected ? "bg-accent" : "bg-card hover:bg-muted/60",
       )}
     >
       <ContactAvatar contact={contact} />
-      <div className="min-w-0 flex-1 space-y-1">
+      <div className="min-w-0 flex-1 space-y-0.5">
         <div className="flex items-baseline justify-between gap-2">
-          <span className="truncate text-sm font-medium">{contactDisplayName(contact)}</span>
+          <span className="truncate text-sm font-semibold">{contactDisplayName(contact)}</span>
           <time dateTime={activity} className="shrink-0 text-xs text-muted-foreground">
             {formatListTime(activity)}
           </time>
         </div>
-        <div className="flex items-center justify-between gap-2">
-          <p className="truncate text-xs text-muted-foreground">{preview}</p>
-          <StatusBadge status={conversation.status} className="shrink-0" />
+        <p className="truncate text-sm text-muted-foreground">{preview}</p>
+        <div className="flex items-center gap-2 pt-0.5">
+          <StatusBadge status={conversation.status} waitingHuman={conversation.waitingHuman} />
+          {conversation.source ? (
+            <span className="text-xs text-muted-foreground">{SOURCE_LABELS[conversation.source]}</span>
+          ) : null}
         </div>
       </div>
     </Link>

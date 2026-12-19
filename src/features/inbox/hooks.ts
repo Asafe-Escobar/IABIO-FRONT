@@ -24,7 +24,8 @@ export function useConversationList(filter: ConversationFilter, q: string) {
             query: {
               limit: CONVERSATIONS_PAGE_SIZE,
               offset: pageParam,
-              ...(filter === "all" ? {} : { status: filter }),
+              ...(filter === "ai" ? { status: "ai" as const } : {}),
+              ...(filter === "waiting" || filter === "mine" ? { view: filter } : {}),
               ...(q ? { q } : {}),
             },
           },
@@ -36,6 +37,14 @@ export function useConversationList(filter: ConversationFilter, q: string) {
       return loaded < lastPage.total && lastPage.items.length > 0 ? loaded : undefined;
     },
     staleTime: 0,
+  });
+}
+
+export function useConversationCounts() {
+  return useQuery({
+    queryKey: inboxKeys.counts(),
+    queryFn: ({ signal }) => unwrap(api.GET("/v1/conversations/counts", { signal })),
+    staleTime: 10_000,
   });
 }
 
@@ -116,10 +125,11 @@ export function applyConversation(queryClient: QC, conversation: Conversation) {
   for (const [key, current] of listQueries(queryClient)) {
     const [, , filter, q] = key as ReturnType<typeof inboxKeys.list>;
     const { data, missing } = mergeConversation(current, conversation, filter as ConversationFilter);
-    // A search list cannot tell whether the conversation matches: only refetch unfiltered-by-text lists.
-    if (missing && !q) void queryClient.invalidateQueries({ queryKey: key });
+    // Waiting/mine depend on handoffs and ownership: refetch. Search lists cannot tell a match.
+    if (filter === "waiting" || filter === "mine" || (missing && !q)) void queryClient.invalidateQueries({ queryKey: key });
     else queryClient.setQueryData(key, data);
   }
+  void queryClient.invalidateQueries({ queryKey: inboxKeys.counts() });
 }
 
 /** Upserts a message in its thread and as lastMessage in the lists; refetches lists that miss it. */
@@ -134,7 +144,10 @@ export function applyMessage(queryClient: QC, message: Message) {
     known ||= found;
     queryClient.setQueryData(key, data);
   }
-  if (!known) void queryClient.invalidateQueries({ queryKey: inboxKeys.lists() });
+  if (!known) {
+    void queryClient.invalidateQueries({ queryKey: inboxKeys.lists() });
+    void queryClient.invalidateQueries({ queryKey: inboxKeys.counts() });
+  }
 }
 
 export function applyContact(queryClient: QC, contact: Contact) {
