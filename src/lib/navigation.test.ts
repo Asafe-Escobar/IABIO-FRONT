@@ -15,6 +15,7 @@ describe("navigation by role", () => {
 
   it("admins also see users", () => {
     expect(hrefs("admin")).toContain("/users");
+    expect(hrefs("admin")).toContain("/settings");
   });
 
   it("gates nested paths by their section", () => {
