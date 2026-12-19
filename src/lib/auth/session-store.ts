@@ -2,6 +2,7 @@
  * External store for the signed-in session (token + user), backed by localStorage so it
  * survives reloads and syncs across tabs. Read it in React with useSyncExternalStore.
  */
+import { isTokenExpired } from "./jwt";
 import {
   SESSION_STORAGE_KEY,
   clearSession,
@@ -21,7 +22,10 @@ function parse(raw: string | null): StoredSession | null {
   if (!raw) return null;
   try {
     const value = JSON.parse(raw) as Partial<StoredSession>;
-    return typeof value.token === "string" && value.user ? { token: value.token, user: value.user } : null;
+    if (typeof value.token !== "string" || !value.user) return null;
+    // Parsed once per stored value; an expiry that happens later is handled by AuthProvider's timer.
+    if (isTokenExpired(value.token)) return null;
+    return { token: value.token, user: value.user };
   } catch {
     return null;
   }
