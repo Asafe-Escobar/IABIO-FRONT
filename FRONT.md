@@ -19,6 +19,11 @@ Produto em português do Brasil; código em inglês.
 7. Usuários (admin).
 8. Placeholders para Configuração do agente, Auditoria da IA e Saúde dos números (dependem de serviços ainda não construídos).
 
+### Formulário do cérebro e conectores (obrigatório)
+Desenho em `~/crm-whatsapp/docs/onboarding-and-connectors.md`.
+- **Formulário do cérebro**: assistente em etapas gerado a partir da definição que a API entrega (seções comuns + bloco do segmento: clínica, imobiliária, educação, genérico), com rascunho, progresso, upload de materiais e histórico de versões. Sem o formulário enviado, o painel mostra que a IA está desligada e leva o gestor até ele.
+- **Configuração > Conectores**: cartões por conector (IA Claude com chave e modelos, embeddings, transcrição, WhatsApp, Meta, Google Ads, Google Calendar), status, botão Testar conexão, segredo sempre mascarado (só os 4 últimos caracteres). Seção **Servidores MCP**: cadastrar servidor, descobrir ferramentas, ligar/desligar cada uma, modo leitura ou ação.
+
 ## Git
 - Remoto: https://github.com/Asafe-Escobar/IABIO-FRONT (público). `main` protegida: só entra por pull request; nunca commitar nem dar push nela.
 - Uma branch por bloco de trabalho, sempre separada:
@@ -27,6 +32,8 @@ Produto em português do Brasil; código em inglês.
   3. `feat/web-pipeline`: kanban e ficha do lead.
   4. `feat/web-handoffs-knowledge`: fila de handoffs e base de conhecimento.
   5. `feat/web-admin`: usuários e telas provisórias.
+  6. `feat/web-onboarding`: formulário do cérebro.
+  7. `feat/web-settings`: configuração, conectores e MCP.
 - Cada branch nasce da anterior (a primeira nasce da `main`): `git switch -c <nova>` a partir da branch do bloco anterior já commitado. Correções de bloco já entregue vão em `fix/...`.
 - O agente não dá push: o orquestrador envia cada branch e abre um PR por bloco.
 - Nada de segredos no repositório.
