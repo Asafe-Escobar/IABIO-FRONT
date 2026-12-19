@@ -15,3 +15,10 @@ afterEach(() => {
   window.sessionStorage.clear();
 });
 afterAll(() => server.close());
+
+// jsdom lacks ResizeObserver (used by Radix Switch).
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+};
