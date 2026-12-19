@@ -11,6 +11,8 @@ export interface AgentMockState {
   submissions: S["OnboardingSubmission"][];
   integrations: S["Integration"][];
   mcpServers: S["McpServer"][];
+  instances: S["InstanceHealth"][];
+  guardEvents: S["InstanceHealthEvent"][];
 }
 
 export const MOCK_FORM: S["FormDefinition"] = {
@@ -169,5 +171,56 @@ export function createAgentState(now: number): AgentMockState {
       integration("google_calendar", "calendar", [secret("oauthRefreshToken")]),
     ],
     mcpServers: [],
+    instances: [
+      instance("Comercial 01", "+55 85 9 9xxx-1020", "healthy", 45, 61, 150, 0.12, 0.004, 1),
+      instance("Comercial 02", "+55 85 9 9xxx-3344", "braked", 21, 38, 40, 0.34, 0.011, 0.5, true),
+      instance("Comercial 03", "+55 85 9 9xxx-7781", "ramp", 5, 9, 20, 0.08, 0, 1),
+      instance("Reserva 01", "+55 85 9 9xxx-5512", "reserve", 0, 0, 20, null, null, 1),
+    ],
+    guardEvents: [
+      guardEvent("inst-comercial-02", "Comercial 02", "unanswered_rate", 0.34, 0.3, "throttle", 120),
+      guardEvent("inst-comercial-03", "Comercial 03", "ramp_exceeded", null, null, "queue_hold", 200),
+      guardEvent("inst-comercial-01", "Comercial 01", "unexpected_disconnect", null, null, "none", 60 * 20),
+    ],
   };
+  function guardEvent(
+    instanceId: string,
+    instanceLabel: string,
+    signal: S["InstanceHealthEvent"]["signal"],
+    value: number | null,
+    threshold: number | null,
+    actionTaken: S["InstanceHealthEvent"]["actionTaken"],
+    minutesAgo: number,
+  ): S["InstanceHealthEvent"] {
+    return { id: `ev-${instanceId}-${minutesAgo}`, instanceId, instanceLabel, signal, value, threshold, actionTaken, details: null, createdAt: at(minutesAgo) };
+  }
+  function instance(
+    label: string,
+    phone: string,
+    healthStatus: S["InstanceHealth"]["healthStatus"],
+    daysConnected: number,
+    newConversationsToday: number,
+    cap: number,
+    unansweredRate24h: number | null,
+    optOutRate24h: number | null,
+    throttleFactor: number,
+    recentAlerts = false,
+  ): S["InstanceHealth"] {
+    return {
+      id: `inst-${label.toLowerCase().replace(/\W+/g, "-")}`,
+      healthStatus,
+      label,
+      phone,
+      status: healthStatus === "reserve" ? "DISCONNECTED" : "CONNECTED",
+      connectedSince: healthStatus === "reserve" ? null : at(daysConnected * 24 * 60),
+      daysConnected,
+      ramp: { tierIndex: 0, maxNewConversationsPerDay: cap, maxMessagesPerMinute: 4, throttleFactor, throttledToZero: false },
+      newConversationsToday,
+      unansweredRate24h,
+      optOutRate24h,
+      sendingPausedUntil: null,
+      followupsPaused: false,
+      recentAlerts,
+    };
+  }
 }

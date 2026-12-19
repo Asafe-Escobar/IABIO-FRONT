@@ -335,5 +335,42 @@ export function createAgentHandlers({ url, authenticate, errorBody }: Helpers) {
       if (body.enabled !== undefined) Object.assign(tool, { enabled: body.enabled, enabledAt: body.enabled ? new Date().toISOString() : null });
       return HttpResponse.json(item);
     }),
+
+    http.get(url("/v1/instances"), ({ request }) => {
+      const denied = deny(request, MANAGERS);
+      if (denied) return denied;
+      const items = state().instances;
+      return HttpResponse.json({
+        items,
+        summary: {
+          connected: items.filter((item) => item.status === "CONNECTED" && item.healthStatus !== "reserve").length,
+          reserves: items.filter((item) => item.healthStatus === "reserve").length,
+          pausedByGuard90d: 0,
+          messagesSentToday: 412,
+          rampTiers: [
+            { fromDay: 0, maxNewConversationsPerDay: 20, maxMessagesPerMinute: 4 },
+            { fromDay: 7, maxNewConversationsPerDay: 40, maxMessagesPerMinute: 6 },
+            { fromDay: 14, maxNewConversationsPerDay: 80, maxMessagesPerMinute: 8 },
+            { fromDay: 30, maxNewConversationsPerDay: 150, maxMessagesPerMinute: 10 },
+          ],
+        },
+      });
+    }),
+    http.get(url("/v1/instances/events"), ({ request }) => {
+      const denied = deny(request, MANAGERS);
+      if (denied) return denied;
+      const instanceId = new URL(request.url).searchParams.get("instanceId");
+      return HttpResponse.json({ items: state().guardEvents.filter((event) => !instanceId || event.instanceId === instanceId) });
+    }),
+    http.post(url("/v1/instances/:id/:action"), ({ request, params }) => {
+      const denied = deny(request, ADMIN);
+      if (denied) return denied;
+      const item = state().instances.find((candidate) => candidate.id === params.id);
+      if (!item) return notFound("Número");
+      if (params.action === "pause") Object.assign(item, { healthStatus: "paused", status: "PAUSED" });
+      else if (params.action === "resume") Object.assign(item, { healthStatus: "healthy", status: "CONNECTED", sendingPausedUntil: null });
+      else return notFound("Rota");
+      return new HttpResponse(null, { status: 204 });
+    }),
   ];
 }
