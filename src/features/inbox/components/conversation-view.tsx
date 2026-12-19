@@ -2,7 +2,7 @@
 
 import { ArrowLeftIcon, BotIcon, HeadsetIcon, Loader2Icon, MessageSquareOffIcon } from "lucide-react";
 import Link from "next/link";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
 import { EmptyState, ErrorState } from "@/components/states/states";
@@ -22,7 +22,9 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError, describeApiError } from "@/lib/api";
 import type { Contact, Conversation } from "@/lib/api/types";
 import { useCurrentUser } from "@/lib/auth/auth-provider";
+import { useAcceptHandoff, usePendingHandoffFor } from "@/features/handoffs/hooks";
 import { LeadPanel } from "@/features/leads/lead-panel";
+import { Copilot } from "@/features/handoffs/copilot";
 import { OriginBanner } from "@/features/leads/origin-banner";
 import { isOwnedByAnotherAttendant } from "@/lib/domain/opportunity";
 
@@ -55,6 +57,11 @@ const OWNED_BY_OTHER = "Este lead está com outro atendente. Só ele, um gestor 
 
 function ThreadActions({ conversation, ownedByOther }: { conversation: Conversation; ownedByOther: boolean }) {
   const setStatus = useSetConversationStatus(conversation.id);
+  const currentUser = useCurrentUser();
+  const pending = usePendingHandoffFor(conversation.id);
+  // Round-robin may assign the handoff to someone else: only they can accept it (API 403).
+  const handoff = pending && (!pending.assignedUserId || pending.assignedUserId === currentUser.id) ? pending : undefined;
+  const accept = useAcceptHandoff();
   const pendingStatus = setStatus.isPending ? setStatus.variables : undefined;
 
   const change = (status: ConversationStatus) =>
@@ -67,7 +74,21 @@ function ThreadActions({ conversation, ownedByOther }: { conversation: Conversat
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      {conversation.status === "ai" ? (
+      {handoff ? (
+        <Button
+          size="sm"
+          disabled={accept.isPending}
+          onClick={() =>
+            accept.mutate(handoff.id, {
+              onSuccess: () => toast.success("Lead aceito. A conversa agora é sua."),
+              onError: (error) => toast.error("Não foi possível aceitar o lead", { description: actionErrorMessage(error) }),
+            })
+          }
+        >
+          {accept.isPending ? <Loader2Icon className="animate-spin" aria-hidden /> : <HeadsetIcon aria-hidden />}
+          Aceitar lead
+        </Button>
+      ) : conversation.status === "ai" ? (
         <Button size="sm" onClick={() => change("human")} disabled={setStatus.isPending}>
           {pendingStatus === "human" ? <Loader2Icon className="animate-spin" aria-hidden /> : <HeadsetIcon aria-hidden />}
           Assumir conversa
@@ -115,6 +136,8 @@ function blockedReason(conversation: Conversation, contact: Contact | undefined,
 
 export function ConversationView({ conversationId }: { conversationId: string }) {
   const user = useCurrentUser();
+  const [draft, setDraft] = useState("");
+  const pendingHandoff = usePendingHandoffFor(conversationId);
   const conversation = useConversation(conversationId);
   const contact = useContact(conversation.data?.contactId);
   const opportunity = useOpenOpportunity(conversation.data?.contactId);
@@ -184,10 +207,26 @@ export function ConversationView({ conversationId }: { conversationId: string })
       <AiSummary conversation={data} />
       <OriginBanner opportunityId={opportunity.data?.id} />
       <MessageList conversationId={data.id} currentUserId={user.id} />
-      <Composer conversationId={data.id} blockedReason={blockedReason(data, contact.data, ownedByOther)} />
+      <Composer
+        conversationId={data.id}
+        blockedReason={blockedReason(data, contact.data, ownedByOther)}
+        text={draft}
+        onTextChange={setDraft}
+      />
     </div>
     <div className="hidden w-[340px] shrink-0 border-l xl:block">
-      <LeadPanel opportunityId={opportunity.data?.id} summary={data.summary} />
+      <LeadPanel
+        opportunityId={opportunity.data?.id}
+        summary={data.summary}
+        copilot={
+          <Copilot
+            conversation={data}
+            waitingHuman={Boolean(pendingHandoff)}
+            canAct={!ownedByOther}
+            onUseSuggestion={setDraft}
+          />
+        }
+      />
     </div>
     </div>
   );

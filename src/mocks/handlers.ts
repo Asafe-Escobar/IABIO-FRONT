@@ -1,10 +1,11 @@
 import { HttpResponse, http } from "msw";
 
 import { decodeAccessToken, isTokenExpired } from "@/lib/auth/jwt";
-import type { ErrorResponse, LoginResponse, Message, Opportunity, OpportunityDetail, User } from "@/lib/api/types";
+import type { ErrorResponse, KnowledgeDoc, LoginResponse, Message, Opportunity, OpportunityDetail, User } from "@/lib/api/types";
 import type { paths } from "@/lib/api/schema";
 import { env } from "@/lib/env";
 
+import { createAgentHandlers } from "./agent-handlers";
 import { mockDb, mockId, mockStats, openOpportunityOf } from "./db";
 import { MOCK_PASSWORD, createMockToken, mockUsers } from "./fixtures";
 
@@ -316,6 +317,117 @@ export function createHandlers(baseUrl: string = env.apiUrl) {
       const contact = mockDb.contacts.find((item) => item.id === params.id);
       return contact ? HttpResponse.json(contact) : notFound("Contato");
     }),
+
+    http.get(url("/v1/handoffs"), ({ request }) => {
+      const user = authenticate(request);
+      if (!user) return unauthorized();
+      const scope = new URL(request.url).searchParams.get("scope") ?? "pending";
+      const items = mockDb.handoffs.filter((handoff) =>
+        scope === "pending" ? !handoff.acceptedAt : scope === "mine" ? handoff.assignedUserId === user.id : scope === "accepted" ? Boolean(handoff.acceptedAt) : true,
+      );
+      return HttpResponse.json({ items, total: items.length });
+    }),
+
+    http.post(url("/v1/handoffs/:id/accept"), ({ request, params }) => {
+      const user = authenticate(request);
+      if (!user) return unauthorized();
+      const handoff = mockDb.handoffs.find((item) => item.id === params.id);
+      if (!handoff) return notFound("Handoff");
+      if (handoff.acceptedAt && handoff.assignedUserId !== user.id) {
+        return HttpResponse.json(errorBody("CONFLICT", "Handoff já aceito por outro atendente"), { status: 409 });
+      }
+      const now = new Date().toISOString();
+      Object.assign(handoff, { assignedUserId: user.id, assignedAt: now, acceptedAt: now });
+      const opportunity = mockDb.opportunities.find((item) => item.id === handoff.opportunityId);
+      if (opportunity) Object.assign(opportunity, { ownerType: "human", ownerUserId: user.id, stage: "WITH_HUMAN", updatedAt: now });
+      const conversation = mockDb.conversations.find((item) => item.id === handoff.conversationId);
+      if (conversation) Object.assign(conversation, { status: "human", updatedAt: now });
+      if (handoff.conversationId) mockDb.waiting.delete(handoff.conversationId);
+      return HttpResponse.json(handoff);
+    }),
+
+    http.post(url("/v1/conversations/:id/handoff"), ({ request, params }) => {
+      if (!authenticate(request)) return unauthorized();
+      const conversation = mockDb.conversations.find((item) => item.id === params.id);
+      if (!conversation) return notFound("Conversa");
+      const existing = mockDb.handoffs.find((item) => item.conversationId === conversation.id && !item.acceptedAt);
+      if (existing) return HttpResponse.json({ handoff: existing, created: false });
+      const opportunity = openOpportunityOf(conversation.contactId);
+      if (!opportunity) return HttpResponse.json(errorBody("CONFLICT", "Contato sem oportunidade aberta"), { status: 409 });
+      const handoff = {
+        id: mockId(),
+        opportunityId: opportunity.id,
+        conversationId: conversation.id,
+        reason: "manual_takeover" as const,
+        summary: conversation.summary ?? "",
+        assignedUserId: null,
+        assignedAt: null,
+        acceptedAt: null,
+        createdAt: new Date().toISOString(),
+      };
+      mockDb.handoffs.push(handoff);
+      mockDb.waiting.add(conversation.id);
+      return HttpResponse.json({ handoff, created: true });
+    }),
+
+    http.post(url("/v1/conversations/:id/suggestion"), ({ request, params }) => {
+      if (!authenticate(request)) return unauthorized();
+      const conversation = mockDb.conversations.find((item) => item.id === params.id);
+      if (!conversation) return notFound("Conversa");
+      const contact = mockDb.contacts.find((item) => item.id === conversation.contactId);
+      const first = contact?.name?.split(" ")[0];
+      return HttpResponse.json({
+        suggestion: `Oi${first ? `, ${first}` : ""}! Posso te ajudar com isso agora. Qual o melhor horário para conversarmos?`,
+        status: "replied" as const,
+      });
+    }),
+
+    http.get(url("/v1/knowledge-docs"), ({ request }) => {
+      if (!authenticate(request)) return unauthorized();
+      const q = new URL(request.url).searchParams.get("q")?.toLowerCase();
+      const items = mockDb.knowledgeDocs.filter(
+        (doc) => !q || doc.title.toLowerCase().includes(q) || doc.content.toLowerCase().includes(q),
+      );
+      return HttpResponse.json({ items, total: items.length });
+    }),
+
+    http.post(url("/v1/knowledge-docs"), async ({ request }) => {
+      const user = authenticate(request);
+      if (!user) return unauthorized();
+      if (user.role === "agent") return HttpResponse.json(errorBody("FORBIDDEN", "Sem permissão"), { status: 403 });
+      const body = (await request.json()) as Pick<KnowledgeDoc, "title" | "content"> & Partial<KnowledgeDoc>;
+      const now = new Date().toISOString();
+      const doc: KnowledgeDoc = {
+        id: mockId(),
+        title: body.title,
+        content: body.content,
+        sourceUrl: body.sourceUrl ?? null,
+        active: body.active ?? true,
+        createdAt: now,
+        updatedAt: now,
+      };
+      mockDb.knowledgeDocs.unshift(doc);
+      return HttpResponse.json(doc, { status: 201 });
+    }),
+
+    http.patch(url("/v1/knowledge-docs/:id"), async ({ request, params }) => {
+      const user = authenticate(request);
+      if (!user) return unauthorized();
+      if (user.role === "agent") return HttpResponse.json(errorBody("FORBIDDEN", "Sem permissão"), { status: 403 });
+      const doc = mockDb.knowledgeDocs.find((item) => item.id === params.id);
+      if (!doc) return notFound("Documento");
+      Object.assign(doc, (await request.json()) as Partial<KnowledgeDoc>, { updatedAt: new Date().toISOString() });
+      return HttpResponse.json(doc);
+    }),
+
+    http.delete(url("/v1/knowledge-docs/:id"), ({ request, params }) => {
+      const user = authenticate(request);
+      if (!user) return unauthorized();
+      if (user.role === "agent") return HttpResponse.json(errorBody("FORBIDDEN", "Sem permissão"), { status: 403 });
+      mockDb.knowledgeDocs = mockDb.knowledgeDocs.filter((item) => item.id !== params.id);
+      return new HttpResponse(null, { status: 204 });
+    }),
+    ...createAgentHandlers({ url, authenticate, errorBody }),
   ];
 }
 

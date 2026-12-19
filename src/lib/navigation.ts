@@ -5,6 +5,7 @@ import {
   KanbanSquareIcon,
   MegaphoneIcon,
   PhoneIcon,
+  SettingsIcon,
   UserCogIcon,
   UsersIcon,
   type LucideIcon,
@@ -34,6 +35,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { href: "/campaigns", label: "Campanhas", icon: MegaphoneIcon, roles: MANAGERS, section: "secondary" },
   { href: "/reports", label: "Relatórios", icon: BarChart3Icon, roles: MANAGERS, section: "secondary" },
   { href: "/users", label: "Usuários", icon: UserCogIcon, roles: ADMINS, section: "secondary" },
+  { href: "/settings", label: "Configuração", icon: SettingsIcon, roles: ADMINS, section: "secondary" },
 ];
 
 export const HOME_PATH = "/inbox";

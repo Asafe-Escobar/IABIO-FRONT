@@ -1841,6 +1841,204 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/conversations/{id}/handoff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Transferir para atendente: cria o handoff (motivo manual_takeover) e silencia a IA. Idempotente enquanto houver um pendente. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        summary?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            handoff: components["schemas"]["Handoff"];
+                            created: boolean;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/conversations/{id}/suggestion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Sugestão da IA (copiloto): gera a resposta para a última mensagem do lead, sem enviar nem gravar. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            suggestion: string | null;
+                            /** @enum {string} */
+                            status: "replied" | "handoff" | "skipped";
+                            skipReason?: string;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/conversations": {
         parameters: {
             query?: never;
@@ -3018,6 +3216,96 @@ export interface paths {
                 };
             };
         };
+        trace?: never;
+    };
+    "/v1/knowledge-docs/upload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Envia um arquivo (campo `file`; PDF com texto, TXT, MD ou CSV; até 10 MB) e cria um documento da base com o texto extraído. Campo opcional `title` (padrão: nome do arquivo). 422 se o formato não for suportado ou não houver texto. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["KnowledgeDoc"];
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/v1/integrations/google-lead-form": {
@@ -4692,7 +4980,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Se a IA responde os leads. */
+        /** @description Se a IA responde os leads, score mínimo e gatilhos de transferência (leitura para qualquer usuário; alterar só admin). */
         get: {
             parameters: {
                 query?: never;
@@ -4767,7 +5055,7 @@ export interface paths {
                 };
             };
         };
-        /** @description Liga/desliga a IA e define o score mínimo para transferir ao atendente (admin). Ligar exige o formulário do cérebro enviado: 409 sem ele. */
+        /** @description Liga/desliga a IA, define o score mínimo e os gatilhos de transferência ao atendente (admin; gatilhos parciais são mesclados). Ligar exige o formulário do cérebro enviado: 409 sem ele. */
         put: {
             parameters: {
                 query?: never;
@@ -4780,6 +5068,12 @@ export interface paths {
                     "application/json": {
                         enabled?: boolean;
                         handoffThreshold?: number;
+                        handoffTriggers?: {
+                            lead_requested_human?: boolean;
+                            out_of_policy_negotiation?: boolean;
+                            complaint_or_sensitive?: boolean;
+                            knowledge_gap?: boolean;
+                        };
                     };
                 };
             };
@@ -4863,7 +5157,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Números com rampa atual (regras de @crm/shared), sinais das últimas 24 h e resumo da página (inclui a tabela da rampa). */
+        /** @description Números lidos do gateway (cache de 15 s; cópia antiga se o gateway cair, 503 sem cópia): rampa, status, sinais das últimas 24 h, totais e tabela da rampa. */
         get: {
             parameters: {
                 query?: never;
@@ -4952,7 +5246,93 @@ export interface paths {
             };
         };
         put?: never;
-        post?: never;
+        /** @description Conectar número, passo 1: cria o número no gateway (status DISCONNECTED). Depois chame /instances/{id}/pair. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        label?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** Format: uuid */
+                            id: string;
+                            label: string | null;
+                            /** @enum {string} */
+                            status: "DISCONNECTED" | "PAIRING" | "CONNECTED" | "PAUSED" | "BLOCKED_OR_LOGGED_OUT";
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -4966,7 +5346,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Eventos do Number Guard, mais recentes primeiro. */
+        /** @description Eventos do Number Guard (do gateway), mais recentes primeiro. */
         get: {
             parameters: {
                 query?: {
@@ -5055,7 +5435,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/instances/{id}/pause": {
+    "/v1/instances/{id}/pair": {
         parameters: {
             query?: never;
             header?: never;
@@ -5064,7 +5444,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Pausa o envio do número (padrão 24 h). O gateway respeita `sendingPausedUntil`. */
+        /** @description Conectar número, passo 2: inicia o pareamento e devolve o QR (method qr) ou o código de 8 caracteres (method code, exige phone E.164), com validade em expiresAt. Exibido uma vez, só a quem pediu; o andamento (PAIRING → CONNECTED) chega por instance.updated. Para um QR novo, chame de novo. Pode levar até ~40 s. */
         post: {
             parameters: {
                 query?: never;
@@ -5077,11 +5457,119 @@ export interface paths {
             requestBody: {
                 content: {
                     "application/json": {
-                        /** @default 1440 */
-                        minutes?: number;
+                        /**
+                         * @default qr
+                         * @enum {string}
+                         */
+                        method?: "qr" | "code";
+                        phone?: string;
                     };
                 };
             };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {string} */
+                            method: "qr";
+                            qr: string;
+                            /** Format: date-time */
+                            expiresAt: string;
+                        } | {
+                            /** @enum {string} */
+                            method: "code";
+                            code: string;
+                            /** Format: date-time */
+                            expiresAt: string;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/instances/{id}/pause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Pausa o envio do número no gateway (até retomar). */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
             responses: {
                 /** @description Default Response */
                 204: {
@@ -5407,6 +5895,125 @@ export interface paths {
             };
         };
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/brain/playground": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Testar o agente: roda um turno real (prompt, ferramentas, revisor) sobre o histórico digitado. Não envia WhatsApp nem grava no CRM; handoff só é informado. A última mensagem precisa ser do lead. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        history: {
+                            /** @enum {string} */
+                            role: "lead" | "ai";
+                            text: string;
+                        }[];
+                        profileVersion?: number;
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {string} */
+                            status: "replied" | "handoff" | "skipped";
+                            skipReason?: string;
+                            replies: string[];
+                            handoff?: {
+                                reason: string;
+                                summary: string;
+                            };
+                            reviewerVerdict: string;
+                            reviewerReason?: string;
+                            toolCalls: {
+                                name: string;
+                                ok?: boolean;
+                                latencyMs?: number;
+                            }[];
+                            costUsd: number;
+                            model: string;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -7608,9 +8215,16 @@ export interface components {
             submitted: boolean;
             aiEnabled: boolean;
         };
+        HandoffTriggers: {
+            lead_requested_human: boolean;
+            out_of_policy_negotiation: boolean;
+            complaint_or_sensitive: boolean;
+            knowledge_gap: boolean;
+        };
         AiSettings: {
             enabled: boolean;
             handoffThreshold: number;
+            handoffTriggers: components["schemas"]["HandoffTriggers"];
             onboardingSubmitted: boolean;
             canEnable: boolean;
         };

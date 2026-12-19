@@ -1,7 +1,7 @@
 "use client";
 
 import { Loader2Icon, SendHorizontalIcon } from "lucide-react";
-import { useId, useState } from "react";
+import { useId } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -16,10 +16,12 @@ interface ComposerProps {
   conversationId: string;
   /** Why sending is not possible right now, or null when it is. */
   blockedReason: React.ReactNode | null;
+  /** Draft text, owned by the conversation view so the AI suggestion can fill it. */
+  text: string;
+  onTextChange: (text: string) => void;
 }
 
-export function Composer({ conversationId, blockedReason }: ComposerProps) {
-  const [text, setText] = useState("");
+export function Composer({ conversationId, blockedReason, text, onTextChange: setText }: ComposerProps) {
   const send = useSendMessage(conversationId);
   const hintId = useId();
   const trimmed = text.trim();

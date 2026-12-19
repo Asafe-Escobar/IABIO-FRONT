@@ -3,18 +3,19 @@
 import { ErrorState, LoadingState } from "@/components/states/states";
 import { describeApiError } from "@/lib/api";
 import {
-  HANDOFF_THRESHOLD,
   SOURCE_LABELS,
   STAGE_LABELS,
   STAGE_ORDER,
   type Stage,
 } from "@/lib/domain/opportunity";
 
+import { useHandoffThreshold } from "@/features/agent/hooks";
+
 import { useOpportunityDetail } from "./hooks";
 import { useStageChange } from "./stage-change";
 
 /** Qualification fields the agent collects (AGENTS.md §1); unknown fields show their raw key. */
-const FIELD_LABELS: Record<string, string> = {
+export const FIELD_LABELS: Record<string, string> = {
   budget: "Orçamento",
   timeline: "Prazo",
   need: "Necessidade",
@@ -22,7 +23,7 @@ const FIELD_LABELS: Record<string, string> = {
   city: "Cidade",
 };
 
-function Row({ label, value, tone }: { label: string; value: React.ReactNode; tone?: string }) {
+export function Row({ label, value, tone }: { label: string; value: React.ReactNode; tone?: string }) {
   return (
     <div className="flex items-baseline justify-between gap-3 border-b py-2.5 text-sm last:border-b-0">
       <dt className="text-muted-foreground">{label}</dt>
@@ -32,8 +33,18 @@ function Row({ label, value, tone }: { label: string; value: React.ReactNode; to
 }
 
 /** Right panel of the inbox (docs/design): summary, score, qualification, stage, origin. */
-export function LeadPanel({ opportunityId, summary }: { opportunityId: string | undefined; summary: string | null }) {
+export function LeadPanel({
+  opportunityId,
+  summary,
+  copilot,
+}: {
+  opportunityId: string | undefined;
+  summary: string | null;
+  /** Transfer and AI suggestion block (inbox only). */
+  copilot?: React.ReactNode;
+}) {
   const detail = useOpportunityDetail(opportunityId);
+  const threshold = useHandoffThreshold();
   const { changeStage, dialog, isPending } = useStageChange();
 
   return (
@@ -42,6 +53,8 @@ export function LeadPanel({ opportunityId, summary }: { opportunityId: string | 
         <h3 className="text-[13px] font-semibold text-ai">Resumo da IA</h3>
         <p className="mt-1.5 text-sm whitespace-pre-wrap">{summary || "A IA ainda não gerou um resumo desta conversa."}</p>
       </section>
+
+      {copilot}
 
       {!opportunityId ? (
         <p className="text-sm text-muted-foreground">Sem oportunidade aberta para este contato.</p>
@@ -68,11 +81,11 @@ export function LeadPanel({ opportunityId, summary }: { opportunityId: string | 
               aria-label="Score de qualificação"
             >
               <div className="h-full rounded-full bg-primary" style={{ width: `${Math.min(detail.data.score, 100)}%` }} />
-              <div className="absolute -top-1 h-4 w-0.5 bg-foreground" style={{ left: `${HANDOFF_THRESHOLD}%` }} aria-hidden />
+              <div className="absolute -top-1 h-4 w-0.5 bg-foreground" style={{ left: `${threshold}%` }} aria-hidden />
             </div>
             <p className="mt-2 text-xs text-muted-foreground">
-              Limite para transferir: {HANDOFF_THRESHOLD} ·{" "}
-              {detail.data.score >= HANDOFF_THRESHOLD ? "pronto para o atendente" : "ainda qualificando"}
+              Limite para transferir: {threshold} ·{" "}
+              {detail.data.score >= threshold ? "pronto para o atendente" : "ainda qualificando"}
             </p>
           </section>
 

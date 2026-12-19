@@ -2,7 +2,17 @@
  * In-memory data for the mocked API (dev:mock and tests). Shapes come from the generated OpenAPI
  * types; timestamps are relative to "now" so the inbox looks alive. Call resetMockDb() between tests.
  */
-import type { Contact, Conversation, Message, Opportunity, OpportunityDetail, Qualification } from "@/lib/api/types";
+import { createAgentState, type AgentMockState } from "./agent-db";
+import type {
+  Contact,
+  Conversation,
+  Handoff,
+  KnowledgeDoc,
+  Message,
+  Opportunity,
+  OpportunityDetail,
+  Qualification,
+} from "@/lib/api/types";
 
 import { MOCK_TENANT_ID, mockUsers } from "./fixtures";
 
@@ -17,6 +27,9 @@ export interface MockDb {
   qualifications: Qualification[];
   /** Conversations with a pending handoff ("Aguardando humano"). */
   waiting: Set<string>;
+  handoffs: Handoff[];
+  knowledgeDocs: KnowledgeDoc[];
+  agent: AgentMockState;
 }
 
 const INSTANCE_ID = "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d";
@@ -148,6 +161,28 @@ export function createMockDb(now: number = Date.now()): MockDb {
     attributions: [],
     qualifications: [],
     waiting: new Set(),
+    handoffs: [],
+    agent: createAgentState(now),
+    knowledgeDocs: [
+      {
+        id: mockId(),
+        title: "Tabela de preços",
+        content: "Clareamento a laser: R$ 1.200 à vista ou 10x de R$ 130. Avaliação gratuita.",
+        sourceUrl: null,
+        active: true,
+        createdAt: new Date(now - 3 * 86_400_000).toISOString(),
+        updatedAt: new Date(now - 86_400_000).toISOString(),
+      },
+      {
+        id: mockId(),
+        title: "Horários e endereço",
+        content: "Seg a sex 8h–19h, sábado 8h–12h. Av. Brasil, 1000, Belo Horizonte.",
+        sourceUrl: "https://example.com/contato",
+        active: true,
+        createdAt: new Date(now - 5 * 86_400_000).toISOString(),
+        updatedAt: new Date(now - 5 * 86_400_000).toISOString(),
+      },
+    ],
   };
   for (const seed of SEEDS) {
     const createdAt = minutesAgo(now, Math.max(...seed.messages.map(([ago]) => ago)) + 1);
@@ -198,7 +233,20 @@ export function createMockDb(now: number = Date.now()): MockDb {
       updatedAt: createdAt,
     });
     const opportunityId = mockId();
-    if (seed.waiting) db.waiting.add(conversationId);
+    if (seed.waiting) {
+      db.waiting.add(conversationId);
+      db.handoffs.push({
+        id: mockId(),
+        opportunityId,
+        conversationId,
+        reason: "score_threshold",
+        summary: seed.summary ?? "",
+        assignedUserId: null,
+        assignedAt: null,
+        acceptedAt: null,
+        createdAt: new Date(now - 6 * 60_000).toISOString(),
+      });
+    }
     db.attributions.push({
       id: mockId(),
       opportunityId,
@@ -254,7 +302,6 @@ export function resetMockDb(now?: number): MockDb {
 
 const TERMINAL = new Set<Opportunity["stage"]>(["WON", "LOST", "DISQUALIFIED"]);
 
-/** Same rule as the API: newest opportunity of the contact that is not WON/LOST/DISQUALIFIED. */
 /** Pipeline stats (GET /v1/opportunities/stats) computed from the mock data. */
 export function mockStats() {
   const today = new Date().toDateString();
@@ -271,6 +318,7 @@ export function mockStats() {
   };
 }
 
+/** Same rule as the API: newest opportunity of the contact that is not WON/LOST/DISQUALIFIED. */
 export function openOpportunityOf(contactId: string): Opportunity | undefined {
   return mockDb.opportunities
     .filter((item) => item.contactId === contactId && !TERMINAL.has(item.stage))
