@@ -20,6 +20,7 @@ import {
   useSubmissions,
   useSubmitOnboarding,
   type Answers,
+  type FormField,
   type FormSection,
   type Segment,
 } from "./hooks";
@@ -39,6 +40,15 @@ function missingIn(section: FormSection, answers: Answers): string[] {
       return isEmpty(value) || (field.minItems !== undefined && Array.isArray(value) && value.length < field.minItems);
     })
     .map((field) => field.label);
+}
+
+/** Message under a missing field: lists with minItems say how many are still needed. */
+export function missingMessage(field: FormField, value: unknown): string {
+  const count = Array.isArray(value) ? value.length : 0;
+  if (field.minItems !== undefined && count > 0 && count < field.minItems) {
+    return `Adicione pelo menos ${field.minItems} (faltam ${field.minItems - count}).`;
+  }
+  return "Resposta obrigatória.";
 }
 
 /** Paths reported by the API on submit (`answers.section.field`). */
@@ -191,7 +201,7 @@ function Wizard({ initial, initialSegment }: { initial: Answers; initialSegment:
         {current.fields.map((field) => (
           <div key={field.key} className={cn(fieldMissing(field.key) && "rounded-lg ring-2 ring-destructive/60 ring-offset-4")}>
             <FieldInput field={field} value={answers[current.key]?.[field.key]} onChange={(value) => setField(current.key, field.key, value)} />
-            {fieldMissing(field.key) ? <p className="mt-1 text-sm text-destructive">Resposta obrigatória.</p> : null}
+            {fieldMissing(field.key) ? <p className="mt-1 text-sm text-destructive">{missingMessage(field, answers[current.key]?.[field.key])}</p> : null}
           </div>
         ))}
         <div className="flex flex-wrap items-center gap-2 border-t pt-4">

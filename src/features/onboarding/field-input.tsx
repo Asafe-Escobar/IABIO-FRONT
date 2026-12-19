@@ -26,6 +26,14 @@ function asArray<T>(value: Value): T[] {
   return Array.isArray(value) ? (value as T[]) : [];
 }
 
+/** "k de N–M" from the schema's minItems/maxItems (tags and lists). */
+export function itemsCounter(count: number, min?: number, max?: number): string | null {
+  if (min !== undefined && max !== undefined) return `${count} de ${min}–${max}`;
+  if (max !== undefined) return `${count} de ${max}`;
+  if (min !== undefined) return `${count} (mínimo ${min})`;
+  return null;
+}
+
 function TagsInput({ id, value, onChange, max, describedBy }: { id: string; value: Value; onChange: Change; max?: number; describedBy?: string }) {
   const [text, setText] = useState("");
   const items = asArray<string>(value);
@@ -234,7 +242,14 @@ export function FieldInput({ field, value, onChange }: { field: FormField; value
       );
     }
     case "tags":
-      control = <TagsInput id={id} value={value} onChange={onChange} max={field.maxItems} describedBy={helpId} />;
+      control = (
+        <>
+          <TagsInput id={id} value={value} onChange={onChange} max={field.maxItems} describedBy={helpId} />
+          <p className="text-xs text-muted-foreground tabular-nums" aria-live="polite">
+            {itemsCounter(asArray(value).length, field.minItems, field.maxItems)}
+          </p>
+        </>
+      );
       break;
     case "list":
       return (

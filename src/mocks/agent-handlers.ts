@@ -49,7 +49,11 @@ export function createAgentHandlers({ url, authenticate, errorBody }: Helpers) {
       section.fields
         .filter((field) => {
           const value = answers[section.key]?.[field.key];
-          return field.required && (value === undefined || value === null || value === "" || (Array.isArray(value) && value.length === 0));
+          return field.required &&
+            (value === undefined ||
+              value === null ||
+              value === "" ||
+              (Array.isArray(value) && value.length < Math.max(1, field.minItems ?? 1)));
         })
         .map((field) => `${section.key}.${field.key}`),
     );
