@@ -32,7 +32,7 @@ export function UserMenu({ user }: { user: User }) {
           <Avatar className="size-7">
             <AvatarFallback className="text-xs">{initials(user.name)}</AvatarFallback>
           </Avatar>
-          <span className="hidden max-w-40 truncate text-sm font-medium md:inline">{user.name}</span>
+          <span className="hidden max-w-28 truncate text-sm font-medium md:inline">{user.name}</span>
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-56">
