@@ -11,6 +11,26 @@ const time = (iso: string) => Date.parse(iso);
 const byCreatedAt = (a: Message, b: Message) => time(a.createdAt) - time(b.createdAt) || a.id.localeCompare(b.id);
 
 /** Messages are paged backwards: pages[0] holds the newest. Upserts by id. */
+const DELIVERY_RANK: Record<Message["deliveryStatus"], number> = {
+  received: 0,
+  queued: 1,
+  sent: 2,
+  delivered: 3,
+  read: 4,
+  failed: 5,
+  blocked: 5,
+};
+
+/**
+ * The POST answer (queued) can land after message.updated (sent/failed): a delivery status
+ * never goes back, and failed/blocked are final.
+ */
+export function mergeDelivery<T extends Pick<Message, "deliveryStatus">>(current: Pick<Message, "deliveryStatus">, incoming: T): T {
+  return DELIVERY_RANK[incoming.deliveryStatus] < DELIVERY_RANK[current.deliveryStatus]
+    ? { ...incoming, deliveryStatus: current.deliveryStatus }
+    : incoming;
+}
+
 export function upsertMessage<P>(
   data: InfiniteData<MessagePage, P> | undefined,
   message: Message,
@@ -20,7 +40,7 @@ export function upsertMessage<P>(
   const pages = data.pages.map((page) => {
     if (!page.items.some((item) => item.id === message.id)) return page;
     found = true;
-    return { ...page, items: page.items.map((item) => (item.id === message.id ? message : item)) };
+    return { ...page, items: page.items.map((item) => (item.id === message.id ? mergeDelivery(item, message) : item)) };
   });
   if (found) return { ...data, pages };
   const [newest, ...rest] = data.pages;
@@ -67,7 +87,9 @@ export function mergeMessage<P>(data: List<P>, message: Message) {
     loaded = true;
     const current = item.lastMessage;
     if (current && current.id !== message.id && time(current.createdAt) > time(message.createdAt)) return item;
-    const { id, text, type, direction, author, deliveryStatus, createdAt } = message;
+    const { id, text, type, direction, author, createdAt } = message;
+    const deliveryStatus =
+      current?.id === id ? mergeDelivery(current, message).deliveryStatus : message.deliveryStatus;
     return { ...item, lastMessage: { id, text, type, direction, author, deliveryStatus, createdAt } };
   });
   return { data: result.data, found: loaded };

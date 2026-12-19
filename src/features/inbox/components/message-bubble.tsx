@@ -12,7 +12,7 @@ import type { Message } from "@/lib/api/types";
 import { cn } from "@/lib/utils";
 
 import { formatFullDateTime, formatMessageTime } from "../format";
-import { DELIVERY_LABELS } from "../labels";
+import { DELIVERY_LABELS, failureReasonLabel } from "../labels";
 
 const DELIVERY_ICONS: Partial<Record<Message["deliveryStatus"], LucideIcon>> = {
   queued: Clock3Icon,
@@ -147,7 +147,10 @@ export function MessageBubble({ message, currentUserId }: { message: Message; cu
           ) : null}
         </p>
         {problem ? (
-          <p className="mt-1 text-xs font-medium text-destructive">{DELIVERY_LABELS[message.deliveryStatus]}</p>
+          <p className="mt-1 text-xs font-medium text-destructive">
+            {DELIVERY_LABELS[message.deliveryStatus]}
+            {message.failureReason ? ` · ${failureReasonLabel(message.failureReason)}` : null}
+          </p>
         ) : null}
       </article>
     </div>
