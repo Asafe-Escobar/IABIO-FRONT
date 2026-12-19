@@ -98,4 +98,44 @@ describe("inbox", () => {
     expect(await within(screen.getByRole("log", { name: "Mensagens" })).findByText("Tem horário às 9h?")).toBeInTheDocument();
     expect(await within(screen.getByRole("link", { name: /Mariana Costa/ })).findByText("Tem horário às 9h?")).toBeInTheDocument();
   });
+
+  it("accepts a pending handoff from the queue", async () => {
+    signIn("agent");
+    const [conversationId] = [...mockDb.waiting];
+    renderInbox(conversationId!);
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole("button", { name: "Aceitar lead" }));
+    expect(await screen.findByLabelText("Mensagem para o lead")).toBeInTheDocument();
+    const conversation = mockDb.conversations.find((item) => item.id === conversationId)!;
+    expect(conversation.status).toBe("human");
+    expect(mockDb.waiting.has(conversationId!)).toBe(false);
+  });
+
+  it("transfers an AI conversation to the queue", async () => {
+    signIn("agent");
+    const conversation = conversationOf("Mariana Costa");
+    renderInbox(conversation.id);
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole("button", { name: "Transferir para atendente" }));
+    await waitFor(() => expect(mockDb.waiting.has(conversation.id)).toBe(true));
+    expect(await screen.findByRole("button", { name: "Aceitar lead" })).toBeInTheDocument();
+  });
+
+  it("puts the AI suggestion in the composer without sending", async () => {
+    signIn("agent");
+    const conversation = conversationOf("Mariana Costa");
+    renderInbox(conversation.id);
+    const user = userEvent.setup();
+    const sent = mockDb.messages.length;
+
+    await user.click(await screen.findByRole("button", { name: "Assumir conversa" }));
+    await user.click(await screen.findByRole("button", { name: "Gerar" }));
+    await user.click(await screen.findByRole("button", { name: "Usar resposta" }));
+    expect(await screen.findByLabelText("Mensagem para o lead")).toHaveValue(
+      "Oi, Mariana! Posso te ajudar com isso agora. Qual o melhor horário para conversarmos?",
+    );
+    expect(mockDb.messages.length).toBe(sent);
+  });
 });
