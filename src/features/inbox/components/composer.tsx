@@ -35,16 +35,22 @@ export function Composer({ conversationId, blockedReason }: ComposerProps) {
   };
 
   if (blockedReason) {
+    // docs/design: the input stays visible, disabled, with the reason as its text.
     return (
-      <div role="status" className="border-t bg-background px-3 py-3 text-sm text-muted-foreground sm:px-4">
-        {blockedReason}
+      <div className="flex items-center gap-2 border-t bg-card px-3 py-3 sm:px-5">
+        <p role="status" className="min-h-10 flex-1 rounded-lg border bg-muted/50 px-3 py-2.5 text-sm text-muted-foreground">
+          {blockedReason}
+        </p>
+        <Button type="button" size="icon" variant="secondary" disabled aria-label="Enviar mensagem">
+          <SendHorizontalIcon aria-hidden />
+        </Button>
       </div>
     );
   }
 
   return (
     <form
-      className="border-t bg-background px-3 py-3 sm:px-4"
+      className="border-t bg-card px-3 py-3 sm:px-5"
       onSubmit={(event) => {
         event.preventDefault();
         submit();

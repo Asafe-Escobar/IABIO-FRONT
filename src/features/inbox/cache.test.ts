@@ -19,6 +19,8 @@ const conv = (id: string, extra: Partial<ConversationListItem> = {}): Conversati
   updatedAt: "2026-12-18T09:00:00.000Z",
   contact: { id: `c-${id}`, name: id, phoneE164: "+5511999999999", optedOut: false },
   lastMessage: null,
+  source: null,
+  waitingHuman: false,
   ...extra,
 });
 
@@ -74,6 +76,6 @@ describe("inbox cache", () => {
     const all = mergeConversation(data, human, "all");
     expect(all.data?.pages[0]?.items[0]).toMatchObject({ status: "human", contact: { name: "a" } });
     expect(mergeConversation(data, human, "ai").data?.pages[0]?.items).toHaveLength(0);
-    expect(mergeConversation(list(), human, "human").missing).toBe(true);
+    expect(mergeConversation(list(), { ...human, status: "ai" }, "ai").missing).toBe(true);
   });
 });

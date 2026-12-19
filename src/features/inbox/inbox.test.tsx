@@ -28,7 +28,7 @@ function renderInbox(conversationId: string) {
       <AuthProvider>
         <RealtimeProvider url="http://api.test" disabled={false} createSocket={() => socket as unknown as RealtimeSocket}>
           <InboxProvider>
-            <ConversationList selectedId={conversationId} />
+            <ConversationList selectedId={conversationId} filter="all" q="" />
             <ConversationView conversationId={conversationId} />
           </InboxProvider>
         </RealtimeProvider>
@@ -51,7 +51,7 @@ describe("inbox", () => {
     const user = userEvent.setup();
 
     expect(await screen.findByRole("link", { name: /Mariana Costa/ })).toBeInTheDocument();
-    expect(await screen.findByText(/Quer agendar avaliação/)).toBeInTheDocument(); // AI summary
+    expect((await screen.findAllByText(/Quer agendar avaliação/)).length).toBeGreaterThan(0); // AI summary
     expect(screen.queryByLabelText("Mensagem para o lead")).not.toBeInTheDocument();
 
     await user.click(await screen.findByRole("button", { name: "Assumir conversa" }));

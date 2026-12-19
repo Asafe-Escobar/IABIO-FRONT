@@ -114,18 +114,22 @@ export function MessageBubble({ message, currentUserId }: { message: Message; cu
       <article
         aria-label={`${label ?? "Lead"}, ${formatFullDateTime(message.createdAt)}`}
         className={cn(
-          "max-w-[85%] rounded-lg border px-3 py-2 text-sm shadow-xs sm:max-w-[70%]",
-          message.author === "lead" && "rounded-tl-none bg-card",
-          message.author === "ai" && "rounded-tr-none border-sky-200 bg-sky-50 dark:border-sky-900 dark:bg-sky-950",
-          message.author === "human" &&
-            "rounded-tr-none border-emerald-200 bg-emerald-50 dark:border-emerald-900 dark:bg-emerald-950",
-          problem && "border-destructive/50",
+          "max-w-[85%] rounded-[14px] px-3.5 py-2.5 text-sm sm:max-w-[70%]",
+          message.author === "lead" && "rounded-tl-[4px] border bg-card",
+          message.author === "ai" && "rounded-tr-[4px] bg-ai-soft",
+          message.author === "human" && "rounded-tr-[4px] bg-accent",
+          problem && "border border-destructive/50",
         )}
       >
-        {label ? <p className="mb-0.5 text-xs font-semibold text-muted-foreground">{label}</p> : null}
         <MessageBody message={message} />
-        <p className="mt-1 flex items-center justify-end gap-1 text-[11px] text-muted-foreground">
+        <p
+          className={cn(
+            "mt-1 flex items-center gap-1 text-[11px]",
+            message.author === "ai" ? "text-ai" : message.author === "human" ? "text-accent-foreground" : "text-muted-foreground",
+          )}
+        >
           <time dateTime={message.createdAt} title={formatFullDateTime(message.createdAt)}>
+            {label ? `${label} · ` : ""}
             {formatMessageTime(message.createdAt)}
           </time>
           {DeliveryIcon ? (

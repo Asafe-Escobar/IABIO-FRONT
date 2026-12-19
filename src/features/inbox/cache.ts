@@ -51,7 +51,8 @@ function mapItems<P>(data: List<P>, fn: (item: ConversationListItem) => Conversa
  * `missing` = it belongs to this list but is not loaded, so the caller should refetch.
  */
 export function mergeConversation<P>(data: List<P>, conversation: Conversation, filter: ConversationFilter) {
-  const matches = filter === "all" || conversation.status === filter;
+  // "waiting"/"mine" depend on data the payload lacks: callers refetch those lists instead.
+  const matches = filter === "all" || (filter === "ai" ? conversation.status === "ai" : true);
   const result = mapItems(data, (item) =>
     item.id !== conversation.id ? item : matches ? { ...item, ...conversation } : null,
   );
