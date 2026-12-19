@@ -59,6 +59,26 @@ describe("createApiClient", () => {
     expect(onUnauthorized).toHaveBeenCalledTimes(1);
   });
 
+  it("ignores a late 401 for a request sent with an older token", async () => {
+    let token = "old-token";
+    const onUnauthorized = vi.fn();
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    server.use(
+      http.get(`${BASE}/v1/auth/me`, async () => {
+        await gate;
+        return HttpResponse.json({ error: { code: "UNAUTHORIZED", message: "x", requestId: "r" } }, { status: 401 });
+      }),
+    );
+    const client = createApiClient({ baseUrl: BASE, getToken: () => token, onUnauthorized });
+    const pending = client.GET("/v1/auth/me");
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    token = "new-token"; // user signed in again meanwhile
+    release();
+    await pending;
+    expect(onUnauthorized).not.toHaveBeenCalled();
+  });
+
   it("does not treat a failed login (401) as an ended session", async () => {
     const { client, onUnauthorized } = makeClient(null);
     const result = await client.POST("/v1/auth/login", { body: { email: "admin@iabio.dev", password: "wrong" } });

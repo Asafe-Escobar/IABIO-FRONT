@@ -39,8 +39,13 @@ export function createApiClient({ baseUrl, getToken, onUnauthorized, beforeFetch
       }
       return request;
     },
-    onResponse({ response, schemaPath }) {
-      if (response.status === 401 && !PUBLIC_PATHS.has(schemaPath)) {
+    onResponse({ request, response, schemaPath }) {
+      if (response.status !== 401 || PUBLIC_PATHS.has(schemaPath)) return response;
+      // Ignore a late 401 for a request sent with an older token (e.g. the user signed in
+      // again while it was in flight): it must not end the new session.
+      const sentWith = request.headers.get("Authorization");
+      const token = getToken();
+      if (sentWith === null || token === null || sentWith === `Bearer ${token}`) {
         onUnauthorized?.();
       }
       return response;
