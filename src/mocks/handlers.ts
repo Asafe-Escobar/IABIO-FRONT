@@ -1,11 +1,19 @@
 import { HttpResponse, http } from "msw";
 
 import { decodeAccessToken, isTokenExpired } from "@/lib/auth/jwt";
-import type { ErrorResponse, LoginResponse, User } from "@/lib/api/types";
+import type { ErrorResponse, LoginResponse, Message, User } from "@/lib/api/types";
 import type { paths } from "@/lib/api/schema";
 import { env } from "@/lib/env";
 
+import { mockDb, mockId, openOpportunityOf } from "./db";
 import { MOCK_PASSWORD, createMockToken, mockUsers } from "./fixtures";
+
+type ConversationPage = paths["/v1/conversations"]["get"]["responses"][200]["content"]["application/json"];
+type MessagePage = paths["/v1/conversations/{id}/messages"]["get"]["responses"][200]["content"]["application/json"];
+type StatusBody = paths["/v1/conversations/{id}/status"]["patch"]["requestBody"]["content"]["application/json"];
+type SendBody = paths["/v1/conversations/{id}/messages"]["post"]["requestBody"]["content"]["application/json"];
+
+type OpportunityPage = paths["/v1/opportunities"]["get"]["responses"][200]["content"]["application/json"];
 
 type HealthResponse = paths["/health"]["get"]["responses"][200]["content"]["application/json"];
 type PresenceBody = paths["/v1/auth/me/presence"]["put"]["requestBody"]["content"]["application/json"];
@@ -25,6 +33,20 @@ function authenticate(request: Request): User | null {
   if (!token || isTokenExpired(token)) return null;
   const claims = decodeAccessToken(token);
   return mockUsers.find((user) => user.id === claims?.sub && user.active) ?? null;
+}
+
+const notFound = (what: string) => HttpResponse.json(errorBody("NOT_FOUND", `${what} não encontrado(a)`), { status: 404 });
+
+function intParam(value: string | null, fallback: number): number {
+  const parsed = value === null ? Number.NaN : Number.parseInt(value, 10);
+  return Number.isFinite(parsed) ? parsed : fallback;
+}
+
+/** Same rule as the API: an agent may not act on a lead owned by another attendant. */
+function mayAct(user: User, contactId: string): boolean {
+  const opportunity = openOpportunityOf(contactId);
+  if (user.role !== "agent" || !opportunity) return true;
+  return opportunity.ownerType !== "human" || !opportunity.ownerUserId || opportunity.ownerUserId === user.id;
 }
 
 const unauthorized = () =>
@@ -62,6 +84,154 @@ export function createHandlers(baseUrl: string = env.apiUrl) {
       if (!user) return unauthorized();
       const body = (await request.json()) as PresenceBody;
       return HttpResponse.json<PresenceResponse>({ ...user, online: body.online });
+    }),
+
+    http.get(url("/v1/conversations"), ({ request }) => {
+      if (!authenticate(request)) return unauthorized();
+      const search = new URL(request.url).searchParams;
+      const limit = Math.min(intParam(search.get("limit"), 50), 100);
+      const offset = intParam(search.get("offset"), 0);
+      const status = search.get("status");
+      const contactId = search.get("contactId");
+      const q = search.get("q")?.toLowerCase();
+      const items = mockDb.conversations
+        .filter((conversation) => (!status || conversation.status === status) && (!contactId || conversation.contactId === contactId))
+        .map((conversation) => {
+          const contact = mockDb.contacts.find((item) => item.id === conversation.contactId)!;
+          const last = mockDb.messages
+            .filter((message) => message.conversationId === conversation.id)
+            .sort((x, y) => Date.parse(y.createdAt) - Date.parse(x.createdAt))[0];
+          return {
+            ...conversation,
+            contact: { id: contact.id, name: contact.name, phoneE164: contact.phoneE164, optedOut: contact.optedOut },
+            lastMessage: last
+              ? {
+                  id: last.id,
+                  text: last.text,
+                  type: last.type,
+                  direction: last.direction,
+                  author: last.author,
+                  deliveryStatus: last.deliveryStatus,
+                  createdAt: last.createdAt,
+                }
+              : null,
+          };
+        })
+        .filter(
+          (item) =>
+            !q ||
+            item.contact.name?.toLowerCase().includes(q) ||
+            item.contact.phoneE164.replace(/\D/g, "").includes(q.replace(/\D/g, "") || "\u0000"),
+        );
+      const activity = (item: (typeof items)[number]) => Date.parse(item.lastMessage?.createdAt ?? item.createdAt);
+      const all = items.sort((x, y) => activity(y) - activity(x));
+      return HttpResponse.json<ConversationPage>({
+        items: all.slice(offset, offset + limit),
+        total: all.length,
+      });
+    }),
+
+    http.get(url("/v1/conversations/:id"), ({ request, params }) => {
+      if (!authenticate(request)) return unauthorized();
+      const conversation = mockDb.conversations.find((item) => item.id === params.id);
+      return conversation ? HttpResponse.json(conversation) : notFound("Conversa");
+    }),
+
+    http.patch(url("/v1/conversations/:id/status"), async ({ request, params }) => {
+      const user = authenticate(request);
+      if (!user) return unauthorized();
+      const conversation = mockDb.conversations.find((item) => item.id === params.id);
+      if (!conversation) return notFound("Conversa");
+      if (!mayAct(user, conversation.contactId)) {
+        return HttpResponse.json(errorBody("FORBIDDEN", "Conversa atendida por outro atendente"), { status: 403 });
+      }
+      const body = (await request.json()) as StatusBody;
+      conversation.status = body.status;
+      conversation.updatedAt = new Date().toISOString();
+      const opportunity = openOpportunityOf(conversation.contactId);
+      if (body.status === "human" && opportunity) {
+        opportunity.ownerType = "human";
+        opportunity.ownerUserId = user.id;
+        opportunity.updatedAt = conversation.updatedAt;
+      }
+      return HttpResponse.json(conversation);
+    }),
+
+    http.get(url("/v1/conversations/:id/messages"), ({ request, params }) => {
+      if (!authenticate(request)) return unauthorized();
+      if (!mockDb.conversations.some((item) => item.id === params.id)) return notFound("Conversa");
+      const search = new URL(request.url).searchParams;
+      const limit = Math.min(intParam(search.get("limit"), 50), 100);
+      const before = search.get("before");
+      const items = mockDb.messages
+        .filter((message) => message.conversationId === params.id)
+        .filter((message) => !before || Date.parse(message.createdAt) < Date.parse(before))
+        .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
+        .slice(0, limit)
+        .reverse();
+      return HttpResponse.json<MessagePage>({ items });
+    }),
+
+    http.post(url("/v1/conversations/:id/messages"), async ({ request, params }) => {
+      const user = authenticate(request);
+      if (!user) return unauthorized();
+      const conversation = mockDb.conversations.find((item) => item.id === params.id);
+      if (!conversation) return notFound("Conversa");
+      const contact = mockDb.contacts.find((item) => item.id === conversation.contactId);
+      if (conversation.status !== "human") {
+        return HttpResponse.json(
+          errorBody("CONFLICT", 'Assuma a conversa antes de responder (status precisa ser "human")'),
+          { status: 409 },
+        );
+      }
+      if (!mayAct(user, conversation.contactId)) {
+        return HttpResponse.json(errorBody("FORBIDDEN", "Conversa atendida por outro atendente"), { status: 403 });
+      }
+      if (contact?.optedOut) {
+        return HttpResponse.json(errorBody("UNPROCESSABLE", "Contato pediu para não receber mensagens (opt-out)"), {
+          status: 422,
+        });
+      }
+      const body = (await request.json()) as SendBody;
+      const text = body.text.trim();
+      if (!text || text.length > 4096) {
+        return HttpResponse.json(errorBody("VALIDATION_ERROR", "Texto inválido"), { status: 400 });
+      }
+      const message: Message = {
+        id: mockId(),
+        conversationId: conversation.id,
+        direction: "outbound",
+        author: "human",
+        authorUserId: user.id,
+        type: "text",
+        text,
+        mediaUrl: null,
+        transcription: null,
+        deliveryStatus: "queued",
+        waMessageId: null,
+        createdAt: new Date().toISOString(),
+      };
+      mockDb.messages.push(message);
+      conversation.lastOutboundAt = message.createdAt;
+      return HttpResponse.json(message, { status: 202 });
+    }),
+
+    http.get(url("/v1/opportunities"), ({ request }) => {
+      if (!authenticate(request)) return unauthorized();
+      const search = new URL(request.url).searchParams;
+      const limit = Math.min(intParam(search.get("limit"), 50), 100);
+      const offset = intParam(search.get("offset"), 0);
+      const filters = ["stage", "contactId", "ownerUserId", "ownerType"] as const;
+      const all = mockDb.opportunities
+        .filter((item) => filters.every((key) => !search.get(key) || item[key] === search.get(key)))
+        .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+      return HttpResponse.json<OpportunityPage>({ items: all.slice(offset, offset + limit), total: all.length });
+    }),
+
+    http.get(url("/v1/contacts/:id"), ({ request, params }) => {
+      if (!authenticate(request)) return unauthorized();
+      const contact = mockDb.contacts.find((item) => item.id === params.id);
+      return contact ? HttpResponse.json(contact) : notFound("Contato");
     }),
   ];
 }
