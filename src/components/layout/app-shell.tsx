@@ -1,0 +1,105 @@
+"use client";
+
+import { MenuIcon } from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+
+import { Button } from "@/components/ui/button";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useAuth } from "@/lib/auth/auth-provider";
+import { HOME_PATH } from "@/lib/navigation";
+
+import { Brand } from "./brand";
+import { RealtimeIndicator } from "./realtime-indicator";
+import { SidebarNav } from "./sidebar-nav";
+import { UserMenu } from "./user-menu";
+
+function NavSkeleton() {
+  return (
+    <div className="space-y-2 px-3" aria-hidden>
+      {Array.from({ length: 6 }, (_, index) => (
+        <Skeleton key={index} className="h-8 w-full" />
+      ))}
+    </div>
+  );
+}
+
+/**
+ * Authenticated layout: sidebar (sheet on mobile), header and the page. Sends users without a
+ * session to /login. Always renders `children` (a Next.js requirement for layouts); each page
+ * gates its own content with <PageGuard>.
+ */
+export function AppShell({ children }: { children: React.ReactNode }) {
+  const { state } = useAuth();
+  const router = useRouter();
+  const [mobileOpen, setMobileOpen] = useState(false);
+
+  useEffect(() => {
+    if (state.status === "unauthenticated") router.replace("/login");
+  }, [state.status, router]);
+
+  const user = state.status === "authenticated" ? state.user : null;
+
+  return (
+    <div className="flex min-h-dvh">
+      <a
+        href="#conteudo"
+        className="sr-only z-50 rounded-md bg-background px-3 py-2 focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:ring-2 focus:ring-ring"
+      >
+        Pular para o conteúdo
+      </a>
+
+      <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col gap-6 overflow-y-auto border-r bg-sidebar px-3 py-4 lg:flex">
+        <Link
+          href={HOME_PATH}
+          className="rounded-md px-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <Brand />
+        </Link>
+        {user ? <SidebarNav role={user.role} /> : <NavSkeleton />}
+      </aside>
+
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b bg-background/95 px-3 backdrop-blur sm:px-4">
+          <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
+            <SheetTrigger asChild>
+              <Button variant="ghost" size="icon" className="lg:hidden" aria-label="Abrir menu" disabled={!user}>
+                <MenuIcon aria-hidden />
+              </Button>
+            </SheetTrigger>
+            <SheetContent side="left" className="w-72 bg-sidebar p-0">
+              <SheetHeader className="border-b">
+                <SheetTitle>
+                  <Brand />
+                </SheetTitle>
+                <SheetDescription className="sr-only">Navegação do painel</SheetDescription>
+              </SheetHeader>
+              <div className="overflow-y-auto px-3 py-2">
+                {user ? <SidebarNav role={user.role} onNavigate={() => setMobileOpen(false)} /> : null}
+              </div>
+            </SheetContent>
+          </Sheet>
+          <span className="lg:hidden">
+            <Brand />
+          </span>
+          <div className="ml-auto flex items-center gap-2">
+            {user ? (
+              <>
+                <RealtimeIndicator />
+                <UserMenu user={user} />
+              </>
+            ) : (
+              <Skeleton className="h-8 w-32" aria-hidden />
+            )}
+          </div>
+        </header>
+
+        <main id="conteudo" tabIndex={-1} className="flex-1 p-4 focus:outline-none sm:p-6">
+          {children}
+        </main>
+      </div>
+    </div>
+  );
+}
