@@ -16,7 +16,7 @@ const LABELS: Record<RealtimeStatus, { label: string; hint: string; dot: string 
   disabled: { label: "Tempo real desligado", hint: "Modo de demonstração (API simulada).", dot: "bg-muted-foreground" },
 };
 
-export function RealtimeIndicator() {
+export function RealtimeIndicator({ compact = false }: { compact?: boolean }) {
   const status = useRealtimeStatus();
   const { label, hint, dot } = LABELS[status];
   return (
@@ -28,8 +28,8 @@ export function RealtimeIndicator() {
           className="inline-flex items-center gap-2 rounded-full border px-2.5 py-1 text-xs text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <span className={cn("size-2 rounded-full", dot)} aria-hidden />
-          <span className="hidden sm:inline">{label}</span>
-          <span className="sr-only sm:hidden">{label}</span>
+          <span className={compact ? "sr-only" : "hidden sm:inline"}>{label}</span>
+          {compact ? null : <span className="sr-only sm:hidden">{label}</span>}
         </span>
       </TooltipTrigger>
       <TooltipContent>{hint}</TooltipContent>

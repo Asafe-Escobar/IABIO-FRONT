@@ -1,15 +1,9 @@
 import type { Metadata } from "next";
 
-import { PlaceholderPage } from "@/components/layout/placeholder-page";
+import { NumbersPage } from "@/features/numbers/numbers-page";
 
-export const metadata: Metadata = { title: "Saúde dos números" };
+export const metadata: Metadata = { title: "Números WhatsApp" };
 
 export default function Page() {
-  return (
-    <PlaceholderPage
-      title="Saúde dos números"
-      description="Status dos números de WhatsApp, rampa de volume e eventos do Number Guard."
-      upcoming="Esta tela depende de um serviço ainda não construído (gateway)."
-    />
-  );
+  return <NumbersPage />;
 }

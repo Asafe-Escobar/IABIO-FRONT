@@ -4,35 +4,30 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 import type { UserRole } from "@/lib/api/types";
-import { findNavItem, navItemsFor, type NavItem } from "@/lib/navigation";
+import { findNavItem, navItemsFor } from "@/lib/navigation";
 import { cn } from "@/lib/utils";
 
 interface SidebarNavProps {
   role: UserRole;
   onNavigate?: () => void;
+  /** Small counters next to items, e.g. { "/inbox": 12 }. */
+  badges?: Partial<Record<string, number>>;
 }
 
-const SECTION_LABELS: Record<NavItem["section"], string> = {
-  main: "Atendimento",
-  admin: "Gestão",
-};
 
-export function SidebarNav({ role, onNavigate }: SidebarNavProps) {
+export function SidebarNav({ role, onNavigate, badges }: SidebarNavProps) {
   const pathname = usePathname();
   const active = findNavItem(pathname);
   const items = navItemsFor(role);
-  const sections = (["main", "admin"] as const)
+  const sections = (["main", "secondary"] as const)
     .map((section) => ({ section, items: items.filter((item) => item.section === section) }))
     .filter((group) => group.items.length > 0);
 
   return (
-    <nav aria-label="Navegação principal" className="flex flex-col gap-5">
-      {sections.map(({ section, items: sectionItems }) => (
-        <div key={section} className="space-y-1">
-          <p className="px-3 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-            {SECTION_LABELS[section]}
-          </p>
-          <ul className="space-y-0.5">
+    <nav aria-label="Navegação principal" className="flex flex-col">
+      {sections.map(({ section, items: sectionItems }, index) => (
+        <div key={section} className={cn(index > 0 && "mx-3 mt-3 border-t pt-3")}>
+          <ul className={cn("space-y-1", index > 0 && "-mx-3")}>
             {sectionItems.map((item) => {
               const isActive = active?.href === item.href;
               const Icon = item.icon;
@@ -43,15 +38,20 @@ export function SidebarNav({ role, onNavigate }: SidebarNavProps) {
                     onClick={onNavigate}
                     aria-current={isActive ? "page" : undefined}
                     className={cn(
-                      "flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors",
-                      "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                      "flex items-center gap-3 border-r-2 px-6 py-3 text-sm font-medium transition-colors",
+                      "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
                       isActive
-                        ? "bg-sidebar-accent text-sidebar-accent-foreground"
-                        : "text-sidebar-foreground/80 hover:bg-sidebar-accent/60 hover:text-sidebar-foreground",
+                        ? "border-primary bg-sidebar-accent text-sidebar-accent-foreground"
+                        : "border-transparent text-sidebar-foreground hover:bg-muted hover:text-foreground",
                     )}
                   >
                     <Icon className="size-4 shrink-0" aria-hidden />
                     {item.label}
+                    {badges?.[item.href] ? (
+                      <span className="ml-auto rounded-full bg-primary px-2 text-xs font-semibold text-primary-foreground">
+                        {badges[item.href]}
+                      </span>
+                    ) : null}
                   </Link>
                 </li>
               );
