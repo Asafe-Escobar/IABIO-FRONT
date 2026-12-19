@@ -54,3 +54,24 @@ export function useNumbersRealtime() {
   const queryClient = useQueryClient();
   useRealtimeEvent("instance.updated", () => void queryClient.invalidateQueries({ queryKey: numbersKeys.all }));
 }
+
+export type PairingPayload = Awaited<ReturnType<typeof pairInstance>>;
+
+function pairInstance(id: string, body: { method: "qr" | "code"; phone?: string }) {
+  return unwrap(api.POST("/v1/instances/{id}/pair", { params: { path: { id } }, body }));
+}
+
+/** "Conectar número": create the number on the gateway (admin). */
+export function useCreateInstance() {
+  return useMutation({
+    mutationFn: (label: string | undefined) => unwrap(api.POST("/v1/instances", { body: label ? { label } : {} })),
+  });
+}
+
+/** Starts pairing; the QR/code is shown once and never cached (it links a device). */
+export function usePairInstance() {
+  return useMutation({
+    mutationFn: ({ id, method, phone }: { id: string; method: "qr" | "code"; phone?: string }) =>
+      pairInstance(id, method === "code" ? { method, phone } : { method }),
+  });
+}

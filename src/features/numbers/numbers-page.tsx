@@ -13,6 +13,7 @@ import { actionErrorMessage } from "@/features/inbox/errors";
 import { formatListTime, formatMessageTime, isSameDay } from "@/features/inbox/format";
 import { cn } from "@/lib/utils";
 
+import { ConnectNumber } from "./connect-number";
 import { describeEvent, percent, statusLabel, tierLabel, timeConnected } from "./format";
 import { useHealthEvents, useInstances, useNumbersRealtime, useSetSending, type InstanceHealth } from "./hooks";
 
@@ -269,6 +270,7 @@ function NumbersScreen() {
         <p className="text-sm text-muted-foreground">Gateway próprio · Number Guard verifica cada número a cada hora</p>
       </div>
       {isAdmin && instances.data ? <PauseAll items={instances.data.items} /> : null}
+      {isAdmin ? <ConnectNumber /> : null}
     </div>
   );
 
