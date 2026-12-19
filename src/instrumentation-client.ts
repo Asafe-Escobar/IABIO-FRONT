@@ -1,8 +1,8 @@
 // Browser-only entry that runs before the app hydrates. msw/browser has no server build, so the
 // mock worker is started here and never imported by code that is also server-rendered.
-import { env } from "@/lib/env";
+// The env check is inlined (not env.apiMocking) so production builds drop the mocks entirely.
 import { setMockReady } from "@/mocks/ready";
 
-if (env.apiMocking) {
+if (process.env.NEXT_PUBLIC_API_MOCKING === "enabled") {
   setMockReady(import("@/mocks/browser").then(({ startMockWorker }) => startMockWorker()));
 }

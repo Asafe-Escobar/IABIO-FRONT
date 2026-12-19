@@ -9,9 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/lib/auth/auth-provider";
 import { clearLogoutReason, peekLogoutReason } from "@/lib/auth/session-storage";
-import { env } from "@/lib/env";
 import { HOME_PATH } from "@/lib/navigation";
-import { MOCK_PASSWORD } from "@/mocks/fixtures";
 
 import { LoginForm } from "./login-form";
 
@@ -62,10 +60,11 @@ export function LoginScreen() {
             )}
           </CardContent>
         </Card>
-        {env.apiMocking ? (
+        {/* Inline env check so production builds drop this branch (and the demo password). */}
+        {process.env.NEXT_PUBLIC_API_MOCKING === "enabled" ? (
           <p className="text-center text-xs text-muted-foreground">
             Modo de demonstração: use admin@iabio.dev, gestor@iabio.dev ou atendente@iabio.dev com a senha{" "}
-            <code className="font-mono">{MOCK_PASSWORD}</code>.
+            <code className="font-mono">iabio123</code>.
           </p>
         ) : null}
       </div>

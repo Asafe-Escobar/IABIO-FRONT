@@ -15,7 +15,8 @@ cp .env.example .env.local        # ajuste NEXT_PUBLIC_API_URL
 pnpm dev                          # http://localhost:3000
 ```
 
-Sem a API rodando: `NEXT_PUBLIC_API_MOCKING=enabled pnpm dev`. Login simulado com
+Sem a API rodando: `pnpm dev:mock` (gera `public/mockServiceWorker.js`, ignorado pelo git e nunca
+enviado em produção, e liga `NEXT_PUBLIC_API_MOCKING`). Login simulado com
 `admin@iabio.dev`, `gestor@iabio.dev` ou `atendente@iabio.dev`, senha `iabio123`.
 A API precisa ter a origem do painel em `CORS_ORIGINS`.
 
@@ -26,7 +27,8 @@ A API precisa ter a origem do painel em `CORS_ORIGINS`.
 | `pnpm typecheck` | `next typegen` + `tsc --noEmit` |
 | `pnpm lint` | ESLint |
 | `pnpm test` | Vitest + Testing Library (MSW no Node) |
-| `pnpm build` | build de produção |
+| `pnpm build` | build de produção (sem nenhum código de mock) |
+| `pnpm dev:mock` | dev com a API simulada (MSW) |
 | `pnpm api:types` | regenera `src/lib/api/schema.d.ts` a partir de `../crm-whatsapp/apps/api/openapi.json` (ou `OPENAPI_PATH`) |
 
 ## Organização

@@ -11,7 +11,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "api:types": "openapi-typescript ${OPENAPI_PATH:-../crm-whatsapp/apps/api/openapi.json} -o src/lib/api/schema.d.ts",
-    "msw:init": "msw init public --save"
+    "msw:init": "msw init public",
+    "dev:mock": "msw init public && NEXT_PUBLIC_API_MOCKING=enabled next dev"
   },
   "dependencies": {
     "@hookform/resolvers": "^7.0.22",
@@ -51,10 +52,5 @@
     "typescript": "^5",
     "vitest": "^5.1.2"
   },
-  "packageManager": "pnpm@12.30.1",
-  "msw": {
-    "workerDirectory": [
-      "public"
-    ]
-  }
+  "packageManager": "pnpm@12.30.1"
 }
