@@ -38,6 +38,30 @@ export const PROVIDERS: Record<Provider, { title: string; description: string; f
       { key: "monthlySpendLimitUsd", label: "Limite de gasto mensal (US$)", type: "number", help: "Vazio = sem limite." },
     ],
   },
+  openai: {
+    title: "IA (OpenAI)",
+    description: "Modelos OpenAI que conversam com os leads.",
+    fields: [
+      {
+        key: "keySource",
+        label: "Origem da chave",
+        type: "select",
+        options: [
+          { value: "platform", label: "Chave da plataforma" },
+          { value: "own", label: "Chave própria" },
+        ],
+      },
+      { key: "mainModel", label: "Modelo principal", type: "text" },
+      { key: "fastModel", label: "Modelo rápido", type: "text" },
+      {
+        key: "effort",
+        label: "Esforço",
+        type: "select",
+        options: ["low", "medium", "high", "xhigh", "max"].map((value) => ({ value, label: value })),
+      },
+      { key: "monthlySpendLimitUsd", label: "Limite de gasto mensal (US$)", type: "number", help: "Vazio = sem limite." },
+    ],
+  },
   voyage: {
     title: "Embeddings (Voyage)",
     description: "Busca na base de conhecimento. Trocar o modelo exige reindexar.",

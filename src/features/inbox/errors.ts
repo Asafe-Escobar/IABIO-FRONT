@@ -7,7 +7,10 @@ import { ApiError, describeApiError } from "@/lib/api";
 export function actionErrorMessage(error: unknown): string {
   if (
     error instanceof ApiError &&
-    (error.code === "FORBIDDEN" || error.code === "CONFLICT" || error.code === "UNPROCESSABLE") &&
+    (error.code === "FORBIDDEN" ||
+      error.code === "CONFLICT" ||
+      error.code === "UNPROCESSABLE" ||
+      error.code === "SERVICE_UNAVAILABLE") &&
     error.message
   ) {
     return error.message;

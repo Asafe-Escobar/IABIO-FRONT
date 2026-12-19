@@ -173,5 +173,7 @@ export function useSendMessage(conversationId: string) {
     mutationFn: (text: string) =>
       unwrap(api.POST("/v1/conversations/{id}/messages", { params: { path: { id: conversationId } }, body: { text } })),
     onSuccess: (message) => applyMessage(queryClient, message),
+    // The message may exist even when the answer was lost (gateway slow or down): reload the thread.
+    onError: () => void queryClient.invalidateQueries({ queryKey: inboxKeys.messages(conversationId) }),
   });
 }

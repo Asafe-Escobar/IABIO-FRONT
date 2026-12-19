@@ -36,6 +36,13 @@ describe("brain form", () => {
     await user.type(screen.getByLabelText(/^Nome/), "Kit 5 kWp");
     await user.click(screen.getByRole("button", { name: "Próxima etapa" }));
     await user.type(screen.getByLabelText(/Nome do assistente/), "Luz");
+    for (const phrase of ["Oi!", "Claro, te explico."]) await user.type(screen.getByLabelText(/Frases de exemplo/), `${phrase}{Enter}`);
+    expect(screen.getByText("2 de 3–5")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Próxima etapa" }));
+    await user.click(screen.getByRole("button", { name: "Enviar formulário" }));
+    expect(await screen.findByText("Adicione pelo menos 3 (faltam 1).")).toBeInTheDocument();
+    await user.type(screen.getByLabelText(/Frases de exemplo/), "Posso ajudar?{Enter}");
+    expect(screen.getByText("3 de 3–5")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Próxima etapa" }));
     await user.click(screen.getByRole("checkbox", { name: "Tabela de preços" }));
     await user.click(screen.getByRole("button", { name: "Enviar formulário" }));
@@ -45,5 +52,5 @@ describe("brain form", () => {
     expect(answers.offer?.items).toEqual([{ name: "Kit 5 kWp" }]);
     expect(answers.materials?.files).toEqual([{ name: "Tabela de preços", ref: mockDb.knowledgeDocs[0]!.id }]);
     expect(await screen.findByText("Versão 1")).toBeInTheDocument();
-  });
+  }, 15_000);
 });

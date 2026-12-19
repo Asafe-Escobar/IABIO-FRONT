@@ -3516,7 +3516,7 @@ export interface paths {
                 query?: never;
                 header?: never;
                 path: {
-                    provider: "anthropic" | "voyage" | "transcription" | "meta" | "google_ads" | "google_calendar";
+                    provider: "anthropic" | "openai" | "voyage" | "transcription" | "meta" | "google_ads" | "google_calendar";
                 };
                 cookie?: never;
             };
@@ -3606,7 +3606,7 @@ export interface paths {
                 query?: never;
                 header?: never;
                 path: {
-                    provider: "anthropic" | "voyage" | "transcription" | "meta" | "google_ads" | "google_calendar";
+                    provider: "anthropic" | "openai" | "voyage" | "transcription" | "meta" | "google_ads" | "google_calendar";
                 };
                 cookie?: never;
             };
@@ -3695,7 +3695,7 @@ export interface paths {
                 query?: never;
                 header?: never;
                 path: {
-                    provider: "anthropic" | "voyage" | "transcription" | "meta" | "google_ads" | "google_calendar";
+                    provider: "anthropic" | "openai" | "voyage" | "transcription" | "meta" | "google_ads" | "google_calendar";
                 };
                 cookie?: never;
             };
@@ -5055,7 +5055,7 @@ export interface paths {
                 };
             };
         };
-        /** @description Liga/desliga a IA, define o score mínimo e os gatilhos de transferência ao atendente (admin; gatilhos parciais são mesclados). Ligar exige o formulário do cérebro enviado: 409 sem ele. */
+        /** @description Liga/desliga a IA, escolhe o provedor (openai|anthropic; null = padrão da plataforma), define o score mínimo e os gatilhos de transferência ao atendente (admin; gatilhos parciais são mesclados). Ligar exige o formulário do cérebro enviado: 409 sem ele. */
         put: {
             parameters: {
                 query?: never;
@@ -5074,6 +5074,7 @@ export interface paths {
                             complaint_or_sensitive?: boolean;
                             knowledge_gap?: boolean;
                         };
+                        aiProvider?: ("openai" | "anthropic") | null;
                     };
                 };
             };
@@ -6814,6 +6815,280 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/brain/style-profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Estilo da atendente aprendido: o ativo e o proposto (aguardando revisão). */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StyleProfiles"];
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/brain/style-profile/{id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Aprova o estilo proposto: vira o ativo e o anterior é aposentado. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StyleProfile"];
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/brain/style-profile/{id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Recusa o estilo proposto. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StyleProfile"];
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/brain/entries/{id}/reject": {
         parameters: {
             query?: never;
@@ -7953,6 +8228,7 @@ export interface components {
             transcription: string | null;
             /** @enum {string} */
             deliveryStatus: "received" | "queued" | "sent" | "delivered" | "read" | "failed" | "blocked";
+            failureReason?: string | null;
             waMessageId: string | null;
             /** Format: date-time */
             createdAt: string;
@@ -8038,6 +8314,32 @@ export interface components {
             disqualifiers: string[];
             /** @default  */
             afterHours: string;
+        };
+        StyleProfile: {
+            /** Format: uuid */
+            id: string;
+            version: number;
+            /** @enum {string} */
+            status: "proposed" | "active" | "rejected" | "retired";
+            summary: string;
+            traits: {
+                [key: string]: unknown;
+            };
+            examples: {
+                lead: string;
+                reply: string;
+            }[];
+            sourceConversationIds: string[];
+            approvedBy: string | null;
+            activatedAt: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        StyleProfiles: {
+            active: components["schemas"]["StyleProfile"] | null;
+            proposed: components["schemas"]["StyleProfile"] | null;
         };
         LearningSettings: {
             /**
@@ -8225,6 +8527,7 @@ export interface components {
             enabled: boolean;
             handoffThreshold: number;
             handoffTriggers: components["schemas"]["HandoffTriggers"];
+            aiProvider: ("openai" | "anthropic") | null;
             onboardingSubmitted: boolean;
             canEnable: boolean;
         };
@@ -8236,7 +8539,7 @@ export interface components {
         };
         Integration: {
             /** @enum {string} */
-            provider: "anthropic" | "voyage" | "transcription" | "meta" | "google_ads" | "google_calendar";
+            provider: "anthropic" | "openai" | "voyage" | "transcription" | "meta" | "google_ads" | "google_calendar";
             /** @enum {string} */
             group: "ai" | "ads" | "calendar";
             configured: boolean;

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import type { Conversation, Message } from "@/lib/api/types";
 
-import { flattenMessages, mergeConversation, mergeMessage, sortConversations, upsertMessage } from "./cache";
+import { flattenMessages, mergeConversation, mergeDelivery, mergeMessage, sortConversations, upsertMessage } from "./cache";
 import type { ConversationListItem, ConversationPage, MessagePage } from "./types";
 
 const conv = (id: string, extra: Partial<ConversationListItem> = {}): ConversationListItem => ({
@@ -79,3 +79,17 @@ describe("inbox cache", () => {
     expect(mergeConversation(list(), { ...human, status: "ai" }, "ai").missing).toBe(true);
   });
 });
+
+describe("delivery status", () => {
+  it("never goes back: a late queued answer keeps failed (and failed is final)", () => {
+    const base = msg("m1", "a", "2026-12-18T10:00:00.000Z");
+    const failed = { ...base, direction: "outbound" as const, deliveryStatus: "failed" as const };
+    expect(mergeDelivery(failed, { ...failed, deliveryStatus: "queued" }).deliveryStatus).toBe("failed");
+    expect(mergeDelivery({ deliveryStatus: "sent" }, failed).deliveryStatus).toBe("failed");
+    expect(mergeDelivery({ deliveryStatus: "queued" }, { ...failed, deliveryStatus: "read" }).deliveryStatus).toBe("read");
+    const data: InfiniteData<MessagePage, undefined> = { pages: [{ items: [failed] }], pageParams: [undefined] };
+    const next = upsertMessage(data, { ...failed, deliveryStatus: "queued" });
+    expect(flattenMessages(next)[0]!.deliveryStatus).toBe("failed");
+  });
+});
+
