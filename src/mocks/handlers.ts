@@ -5,6 +5,7 @@ import type { ErrorResponse, KnowledgeDoc, LoginResponse, Message, Opportunity, 
 import type { paths } from "@/lib/api/schema";
 import { env } from "@/lib/env";
 
+import { createAgentHandlers } from "./agent-handlers";
 import { mockDb, mockId, mockStats, openOpportunityOf } from "./db";
 import { MOCK_PASSWORD, createMockToken, mockUsers } from "./fixtures";
 
@@ -426,6 +427,7 @@ export function createHandlers(baseUrl: string = env.apiUrl) {
       mockDb.knowledgeDocs = mockDb.knowledgeDocs.filter((item) => item.id !== params.id);
       return new HttpResponse(null, { status: 204 });
     }),
+    ...createAgentHandlers({ url, authenticate, errorBody }),
   ];
 }
 

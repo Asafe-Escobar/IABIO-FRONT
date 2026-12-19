@@ -2,6 +2,7 @@
  * In-memory data for the mocked API (dev:mock and tests). Shapes come from the generated OpenAPI
  * types; timestamps are relative to "now" so the inbox looks alive. Call resetMockDb() between tests.
  */
+import { createAgentState, type AgentMockState } from "./agent-db";
 import type {
   Contact,
   Conversation,
@@ -28,6 +29,7 @@ export interface MockDb {
   waiting: Set<string>;
   handoffs: Handoff[];
   knowledgeDocs: KnowledgeDoc[];
+  agent: AgentMockState;
 }
 
 const INSTANCE_ID = "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d";
@@ -160,6 +162,7 @@ export function createMockDb(now: number = Date.now()): MockDb {
     qualifications: [],
     waiting: new Set(),
     handoffs: [],
+    agent: createAgentState(now),
     knowledgeDocs: [
       {
         id: mockId(),

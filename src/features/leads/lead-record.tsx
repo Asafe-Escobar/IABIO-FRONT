@@ -11,7 +11,6 @@ import { Button } from "@/components/ui/button";
 import { api, describeApiError, unwrap } from "@/lib/api";
 import type { OpportunityDetail } from "@/lib/api/types";
 import {
-  HANDOFF_THRESHOLD,
   SOURCE_DETAIL,
   SOURCE_LABELS,
   STAGE_LABELS,
@@ -21,6 +20,8 @@ import {
 } from "@/lib/domain/opportunity";
 import { contactDisplayName, formatFullDateTime, formatPhone } from "@/features/inbox/format";
 import { cn } from "@/lib/utils";
+
+import { useHandoffThreshold } from "@/features/agent/hooks";
 
 import { useOpportunityDetail } from "./hooks";
 import { FIELD_LABELS, Row } from "./lead-panel";
@@ -55,6 +56,7 @@ function ConversationLink({ contactId }: { contactId: string }) {
 
 function Record({ data }: { data: OpportunityDetail }) {
   const { changeStage, dialog, isPending } = useStageChange();
+  const threshold = useHandoffThreshold();
   const { contact, attribution } = data;
   const yesNo = (value: boolean) => (value ? "Sim" : "Não");
 
@@ -81,7 +83,7 @@ function Record({ data }: { data: OpportunityDetail }) {
               label="Score"
               value={<span className={cn("rounded-md px-1.5 font-semibold", scoreTone(data.score))}>{data.score}/100</span>}
             />
-            <Row label="Limite para transferir" value={HANDOFF_THRESHOLD} />
+            <Row label="Limite para transferir" value={threshold} />
             <Row label="Dono" value={data.ownerType === "ai" ? "IA" : "Equipe"} />
             <Row
               label="Valor estimado"

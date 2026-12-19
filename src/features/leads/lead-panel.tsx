@@ -3,12 +3,13 @@
 import { ErrorState, LoadingState } from "@/components/states/states";
 import { describeApiError } from "@/lib/api";
 import {
-  HANDOFF_THRESHOLD,
   SOURCE_LABELS,
   STAGE_LABELS,
   STAGE_ORDER,
   type Stage,
 } from "@/lib/domain/opportunity";
+
+import { useHandoffThreshold } from "@/features/agent/hooks";
 
 import { useOpportunityDetail } from "./hooks";
 import { useStageChange } from "./stage-change";
@@ -43,6 +44,7 @@ export function LeadPanel({
   copilot?: React.ReactNode;
 }) {
   const detail = useOpportunityDetail(opportunityId);
+  const threshold = useHandoffThreshold();
   const { changeStage, dialog, isPending } = useStageChange();
 
   return (
@@ -79,11 +81,11 @@ export function LeadPanel({
               aria-label="Score de qualificação"
             >
               <div className="h-full rounded-full bg-primary" style={{ width: `${Math.min(detail.data.score, 100)}%` }} />
-              <div className="absolute -top-1 h-4 w-0.5 bg-foreground" style={{ left: `${HANDOFF_THRESHOLD}%` }} aria-hidden />
+              <div className="absolute -top-1 h-4 w-0.5 bg-foreground" style={{ left: `${threshold}%` }} aria-hidden />
             </div>
             <p className="mt-2 text-xs text-muted-foreground">
-              Limite para transferir: {HANDOFF_THRESHOLD} ·{" "}
-              {detail.data.score >= HANDOFF_THRESHOLD ? "pronto para o atendente" : "ainda qualificando"}
+              Limite para transferir: {threshold} ·{" "}
+              {detail.data.score >= threshold ? "pronto para o atendente" : "ainda qualificando"}
             </p>
           </section>
 
