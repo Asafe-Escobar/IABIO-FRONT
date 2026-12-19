@@ -1,11 +1,11 @@
 import { HttpResponse, http } from "msw";
 
 import { decodeAccessToken, isTokenExpired } from "@/lib/auth/jwt";
-import type { ErrorResponse, LoginResponse, Message, User } from "@/lib/api/types";
+import type { ErrorResponse, LoginResponse, Message, Opportunity, OpportunityDetail, User } from "@/lib/api/types";
 import type { paths } from "@/lib/api/schema";
 import { env } from "@/lib/env";
 
-import { mockDb, mockId, openOpportunityOf } from "./db";
+import { mockDb, mockId, mockStats, openOpportunityOf } from "./db";
 import { MOCK_PASSWORD, createMockToken, mockUsers } from "./fixtures";
 
 type ConversationPage = paths["/v1/conversations"]["get"]["responses"][200]["content"]["application/json"];
@@ -36,6 +36,27 @@ function authenticate(request: Request): User | null {
 }
 
 const notFound = (what: string) => HttpResponse.json(errorBody("NOT_FOUND", `${what} não encontrado(a)`), { status: 404 });
+
+function attributionOf(contactId: string) {
+  const opportunity = openOpportunityOf(contactId) ?? mockDb.opportunities.find((item) => item.contactId === contactId);
+  return opportunity ? mockDb.attributions.find((item) => item.opportunityId === opportunity.id) : undefined;
+}
+
+function opportunityListItem(opportunity: Opportunity): OpportunityPage["items"][number] {
+  const contact = mockDb.contacts.find((item) => item.id === opportunity.contactId)!;
+  const attribution = mockDb.attributions.find((item) => item.opportunityId === opportunity.id);
+  const owner = mockUsers.find((user) => user.id === opportunity.ownerUserId);
+  const conversation = mockDb.conversations.find((item) => item.contactId === contact.id);
+  return {
+    ...opportunity,
+    contact: { id: contact.id, name: contact.name, phoneE164: contact.phoneE164 },
+    owner: owner ? { id: owner.id, name: owner.name } : null,
+    attribution: attribution
+      ? { source: attribution.source, campaign: attribution.utmCampaign, adHeadline: attribution.headline }
+      : null,
+    summary: conversation?.summary ?? null,
+  };
+}
 
 function intParam(value: string | null, fallback: number): number {
   const parsed = value === null ? Number.NaN : Number.parseInt(value, 10);
@@ -94,8 +115,12 @@ export function createHandlers(baseUrl: string = env.apiUrl) {
       const status = search.get("status");
       const contactId = search.get("contactId");
       const q = search.get("q")?.toLowerCase();
+      const view = search.get("view");
+      const user = authenticate(request)!;
       const items = mockDb.conversations
         .filter((conversation) => (!status || conversation.status === status) && (!contactId || conversation.contactId === contactId))
+        .filter((conversation) => view !== "waiting" || mockDb.waiting.has(conversation.id))
+        .filter((conversation) => view !== "mine" || openOpportunityOf(conversation.contactId)?.ownerUserId === user.id)
         .map((conversation) => {
           const contact = mockDb.contacts.find((item) => item.id === conversation.contactId)!;
           const last = mockDb.messages
@@ -104,6 +129,8 @@ export function createHandlers(baseUrl: string = env.apiUrl) {
           return {
             ...conversation,
             contact: { id: contact.id, name: contact.name, phoneE164: contact.phoneE164, optedOut: contact.optedOut },
+            source: attributionOf(contact.id)?.source ?? null,
+            waitingHuman: mockDb.waiting.has(conversation.id),
             lastMessage: last
               ? {
                   id: last.id,
@@ -128,6 +155,18 @@ export function createHandlers(baseUrl: string = env.apiUrl) {
       return HttpResponse.json<ConversationPage>({
         items: all.slice(offset, offset + limit),
         total: all.length,
+      });
+    }),
+
+    http.get(url("/v1/conversations/counts"), ({ request }) => {
+      const user = authenticate(request);
+      if (!user) return unauthorized();
+      const open = mockDb.conversations;
+      return HttpResponse.json({
+        all: open.length,
+        ai: open.filter((item) => item.status === "ai").length,
+        waiting: mockDb.waiting.size,
+        mine: open.filter((item) => openOpportunityOf(item.contactId)?.ownerUserId === user.id).length,
       });
     }),
 
@@ -225,7 +264,51 @@ export function createHandlers(baseUrl: string = env.apiUrl) {
       const all = mockDb.opportunities
         .filter((item) => filters.every((key) => !search.get(key) || item[key] === search.get(key)))
         .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
-      return HttpResponse.json<OpportunityPage>({ items: all.slice(offset, offset + limit), total: all.length });
+      return HttpResponse.json<OpportunityPage>({
+        items: all.slice(offset, offset + limit).map(opportunityListItem),
+        total: all.length,
+      });
+    }),
+
+    http.get(url("/v1/opportunities/stats"), ({ request }) =>
+      authenticate(request) ? HttpResponse.json(mockStats()) : unauthorized(),
+    ),
+
+    http.get(url("/v1/opportunities/:id"), ({ request, params }) => {
+      if (!authenticate(request)) return unauthorized();
+      const opportunity = mockDb.opportunities.find((item) => item.id === params.id);
+      if (!opportunity) return notFound("Oportunidade");
+      return HttpResponse.json<OpportunityDetail>({
+        ...opportunity,
+        contact: mockDb.contacts.find((item) => item.id === opportunity.contactId)!,
+        attribution: mockDb.attributions.find((item) => item.opportunityId === opportunity.id) ?? null,
+        touches: [],
+        qualifications: mockDb.qualifications.filter((item) => item.opportunityId === opportunity.id),
+      });
+    }),
+
+    http.patch(url("/v1/opportunities/:id/stage"), async ({ request, params }) => {
+      const user = authenticate(request);
+      if (!user) return unauthorized();
+      const opportunity = mockDb.opportunities.find((item) => item.id === params.id);
+      if (!opportunity) return notFound("Oportunidade");
+      const body = (await request.json()) as { stage: Opportunity["stage"]; reason?: string };
+      if ((body.stage === "LOST" || body.stage === "DISQUALIFIED") && !body.reason?.trim()) {
+        return HttpResponse.json(errorBody("VALIDATION_ERROR", `A etapa ${body.stage} exige um motivo`), { status: 400 });
+      }
+      const terminal = ["WON", "LOST", "DISQUALIFIED"].includes(opportunity.stage);
+      if (terminal && opportunity.stage !== body.stage && user.role === "agent") {
+        return HttpResponse.json(errorBody("FORBIDDEN", `Oportunidade em ${opportunity.stage}: só gestor ou admin pode reabrir`), {
+          status: 403,
+        });
+      }
+      Object.assign(opportunity, {
+        stage: body.stage,
+        lostReason: body.reason ?? null,
+        stageChangedAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      });
+      return HttpResponse.json(opportunity);
     }),
 
     http.get(url("/v1/contacts/:id"), ({ request, params }) => {

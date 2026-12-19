@@ -2,15 +2,21 @@
  * In-memory data for the mocked API (dev:mock and tests). Shapes come from the generated OpenAPI
  * types; timestamps are relative to "now" so the inbox looks alive. Call resetMockDb() between tests.
  */
-import type { Contact, Conversation, Message, Opportunity } from "@/lib/api/types";
+import type { Contact, Conversation, Message, Opportunity, OpportunityDetail, Qualification } from "@/lib/api/types";
 
 import { MOCK_TENANT_ID, mockUsers } from "./fixtures";
+
+type Attribution = NonNullable<OpportunityDetail["attribution"]>;
 
 export interface MockDb {
   contacts: Contact[];
   conversations: Conversation[];
   messages: Message[];
   opportunities: Opportunity[];
+  attributions: Attribution[];
+  qualifications: Qualification[];
+  /** Conversations with a pending handoff ("Aguardando humano"). */
+  waiting: Set<string>;
 }
 
 const INSTANCE_ID = "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d";
@@ -33,6 +39,11 @@ interface Seed {
   owner?: string;
   stage: Opportunity["stage"];
   score: number;
+  source?: Attribution["source"];
+  campaign?: string;
+  headline?: string;
+  waiting?: boolean;
+  qualifications?: Record<string, string>;
   optedOut?: boolean;
   messages: Array<[minutesAgo: number, author: Message["author"], text: string, extra?: Partial<Message>]>;
 }
@@ -42,6 +53,10 @@ const SEEDS: Seed[] = [
     name: "Mariana Costa",
     stage: "AI_ENGAGED",
     score: 72,
+    source: "meta_ctwa",
+    campaign: "Solar Dezembro",
+    headline: "Avaliação gratuita",
+    qualifications: { budget: "R$ 1.500", timeline: "Este mês", decision_maker: "Sim" },
     phone: "+5511987654321",
     status: "ai",
     summary:
@@ -59,6 +74,8 @@ const SEEDS: Seed[] = [
     name: "Rafael Lima",
     stage: "WITH_HUMAN",
     score: 85,
+    source: "google_leadform",
+    campaign: "Pesquisa Clareamento",
     phone: "+5521998765432",
     status: "human",
     owner: agentId,
@@ -72,8 +89,11 @@ const SEEDS: Seed[] = [
   },
   {
     name: null,
-    stage: "NEW",
-    score: 10,
+    stage: "QUALIFIED",
+    score: 74,
+    source: "meta_ctwa",
+    campaign: "Solar Dezembro",
+    waiting: true,
     phone: "+5531991234567",
     status: "ai",
     summary: null,
@@ -96,6 +116,7 @@ const SEEDS: Seed[] = [
     name: "João Pereira",
     stage: "WON",
     score: 95,
+    source: "google_whatsapp_link",
     phone: "+5511970001111",
     status: "closed",
     summary: "Fechou pacote de 3 sessões. Venda registrada.",
@@ -119,7 +140,15 @@ const SEEDS: Seed[] = [
 ];
 
 export function createMockDb(now: number = Date.now()): MockDb {
-  const db: MockDb = { contacts: [], conversations: [], messages: [], opportunities: [] };
+  const db: MockDb = {
+    contacts: [],
+    conversations: [],
+    messages: [],
+    opportunities: [],
+    attributions: [],
+    qualifications: [],
+    waiting: new Set(),
+  };
   for (const seed of SEEDS) {
     const createdAt = minutesAgo(now, Math.max(...seed.messages.map(([ago]) => ago)) + 1);
     const contact: Contact = {
@@ -168,8 +197,37 @@ export function createMockDb(now: number = Date.now()): MockDb {
       createdAt,
       updatedAt: createdAt,
     });
-    db.opportunities.push({
+    const opportunityId = mockId();
+    if (seed.waiting) db.waiting.add(conversationId);
+    db.attributions.push({
       id: mockId(),
+      opportunityId,
+      source: seed.source ?? "organic",
+      campaignId: null,
+      adsetId: null,
+      adId: null,
+      adgroupId: null,
+      formId: null,
+      keyword: null,
+      gclid: null,
+      ctwaClid: null,
+      sourceId: null,
+      sourceUrl: null,
+      headline: seed.headline ?? null,
+      body: null,
+      utmSource: null,
+      utmMedium: null,
+      utmCampaign: seed.campaign ?? null,
+      utmTerm: null,
+      utmContent: null,
+      trackingCode: null,
+      createdAt,
+    });
+    for (const [field, value] of Object.entries(seed.qualifications ?? {})) {
+      db.qualifications.push({ id: mockId(), opportunityId, field, value, confidence: 0.9, updatedAt: createdAt });
+    }
+    db.opportunities.push({
+      id: opportunityId,
       contactId: contact.id,
       stage: seed.stage,
       score: seed.score,
@@ -197,6 +255,22 @@ export function resetMockDb(now?: number): MockDb {
 const TERMINAL = new Set<Opportunity["stage"]>(["WON", "LOST", "DISQUALIFIED"]);
 
 /** Same rule as the API: newest opportunity of the contact that is not WON/LOST/DISQUALIFIED. */
+/** Pipeline stats (GET /v1/opportunities/stats) computed from the mock data. */
+export function mockStats() {
+  const today = new Date().toDateString();
+  const todays = mockDb.opportunities.filter((item) => new Date(item.createdAt).toDateString() === today);
+  const leadsToday = todays.length;
+  const qualified = todays.filter((item) => item.score >= 70).length;
+  return {
+    leadsToday,
+    qualifiedByAiToday: qualified,
+    qualifiedRate: leadsToday ? qualified / leadsToday : null,
+    firstResponseMedianSeconds: 11,
+    awaitingHuman: mockDb.waiting.size,
+    oldestAwaitingSince: mockDb.waiting.size ? new Date(Date.now() - 6 * 60_000).toISOString() : null,
+  };
+}
+
 export function openOpportunityOf(contactId: string): Opportunity | undefined {
   return mockDb.opportunities
     .filter((item) => item.contactId === contactId && !TERMINAL.has(item.stage))
