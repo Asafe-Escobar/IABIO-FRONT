@@ -1,7 +1,7 @@
 "use client";
 
-import { BookOpenIcon, PencilIcon, PlusIcon, SearchIcon, Trash2Icon } from "lucide-react";
-import { useDeferredValue, useState } from "react";
+import { BookOpenIcon, Loader2Icon, PencilIcon, PlusIcon, SearchIcon, Trash2Icon, UploadIcon } from "lucide-react";
+import { useDeferredValue, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { EmptyState, ErrorState, LoadingState } from "@/components/states/states";
@@ -20,9 +20,17 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { describeApiError } from "@/lib/api";
 import type { KnowledgeDoc } from "@/lib/api/types";
+import { actionErrorMessage } from "@/features/inbox/errors";
 import { formatListTime } from "@/features/inbox/format";
 
-import { useDeleteKnowledgeDoc, useKnowledgeDocs, useToggleKnowledgeDoc } from "./hooks";
+import {
+  UPLOAD_ACCEPT,
+  UPLOAD_MAX_BYTES,
+  useDeleteKnowledgeDoc,
+  useKnowledgeDocs,
+  useToggleKnowledgeDoc,
+  useUploadKnowledgeDoc,
+} from "./hooks";
 import { KnowledgeDocDialog } from "./knowledge-doc-dialog";
 
 /** "Base de conhecimento" (docs/design, Agente de IA): documents the AI consults. */
@@ -34,6 +42,20 @@ export function KnowledgeBase() {
   const remove = useDeleteKnowledgeDoc();
   const [editing, setEditing] = useState<{ doc: KnowledgeDoc | null } | null>(null);
   const [deleting, setDeleting] = useState<KnowledgeDoc | null>(null);
+  const upload = useUploadKnowledgeDoc();
+  const fileInput = useRef<HTMLInputElement>(null);
+
+  const onFile = (file: File | undefined) => {
+    if (!file) return;
+    if (file.size > UPLOAD_MAX_BYTES) {
+      toast.error("Arquivo grande demais", { description: "O limite é 10 MB." });
+      return;
+    }
+    upload.mutate(file, {
+      onSuccess: (doc) => toast.success(`“${doc.title}” adicionado à base.`),
+      onError: (error) => toast.error("Não foi possível enviar o arquivo", { description: actionErrorMessage(error) }),
+    });
+  };
 
   return (
     <section aria-labelledby="kb-heading" className="space-y-4 rounded-2xl bg-card p-5">
@@ -42,7 +64,9 @@ export function KnowledgeBase() {
           <h2 id="kb-heading" className="font-sans text-[17px] font-semibold">
             Base de conhecimento
           </h2>
-          <p className="text-sm text-muted-foreground">O que a IA pode consultar para responder os leads.</p>
+          <p className="text-sm text-muted-foreground">
+            O que a IA pode consultar para responder os leads. Arquivos: PDF com texto, TXT, MD ou CSV (até 10 MB).
+          </p>
         </div>
         <div className="relative w-full sm:w-60">
           <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
@@ -56,6 +80,22 @@ export function KnowledgeBase() {
             maxLength={100}
           />
         </div>
+        <input
+          ref={fileInput}
+          type="file"
+          accept={UPLOAD_ACCEPT}
+          className="sr-only"
+          tabIndex={-1}
+          aria-label="Arquivo para a base de conhecimento"
+          onChange={(event) => {
+            onFile(event.target.files?.[0]);
+            event.target.value = "";
+          }}
+        />
+        <Button variant="outline" disabled={upload.isPending} onClick={() => fileInput.current?.click()}>
+          {upload.isPending ? <Loader2Icon className="animate-spin" aria-hidden /> : <UploadIcon aria-hidden />}
+          Enviar arquivo
+        </Button>
         <Button onClick={() => setEditing({ doc: null })}>
           <PlusIcon aria-hidden />
           Adicionar

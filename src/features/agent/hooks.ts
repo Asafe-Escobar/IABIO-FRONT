@@ -3,13 +3,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { api, unwrap } from "@/lib/api";
-import type { components } from "@/lib/api/schema";
-import { useAuth } from "@/lib/auth/auth-provider";
+import type { components, paths } from "@/lib/api/schema";
 import { HANDOFF_THRESHOLD } from "@/lib/domain/opportunity";
 
 export type AgentProfile = components["schemas"]["AgentProfile"];
 export type AgentProfileInput = components["schemas"]["AgentProfileInput"];
 export type AiSettings = components["schemas"]["AiSettings"];
+export type HandoffTriggers = AiSettings["handoffTriggers"];
 
 export const agentKeys = {
   profile: ["brain", "profile"] as const,
@@ -40,14 +40,9 @@ export function useAiSettings(enabled = true) {
   });
 }
 
-/**
- * Score for handing a lead to a human. GET /v1/settings/ai is admin/manager only; attendants
- * see the default. TODO(api): expose the threshold to agents.
- */
+/** Score for handing a lead to a human (GET /v1/settings/ai is readable by every user). */
 export function useHandoffThreshold(): number {
-  const { state } = useAuth();
-  const canRead = state.status === "authenticated" && state.user.role !== "agent";
-  return useAiSettings(canRead).data?.handoffThreshold ?? HANDOFF_THRESHOLD;
+  return useAiSettings().data?.handoffThreshold ?? HANDOFF_THRESHOLD;
 }
 
 function useInvalidateAgent() {
@@ -96,7 +91,8 @@ export function usePromoteCanary() {
 export function useUpdateAiSettings() {
   const invalidate = useInvalidateAgent();
   return useMutation({
-    mutationFn: (body: { enabled?: boolean; handoffThreshold?: number }) => unwrap(api.PUT("/v1/settings/ai", { body })),
+    mutationFn: (body: NonNullable<paths["/v1/settings/ai"]["put"]["requestBody"]>["content"]["application/json"]) =>
+      unwrap(api.PUT("/v1/settings/ai", { body })),
     onSuccess: invalidate,
   });
 }
