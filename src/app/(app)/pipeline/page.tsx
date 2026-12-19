@@ -1,15 +1,9 @@
 import type { Metadata } from "next";
 
-import { PlaceholderPage } from "@/components/layout/placeholder-page";
+import { PipelineBoard } from "@/features/pipeline/pipeline-board";
 
-export const metadata: Metadata = { title: "Funil" };
+export const metadata: Metadata = { title: "Pipeline" };
 
-export default function Page() {
-  return (
-    <PlaceholderPage
-      title="Funil"
-      description="Oportunidades por etapa do funil."
-      upcoming="Aqui ficará o kanban das etapas, de Novo a Nutrição. Perdido e Desqualificado exigirão motivo."
-    />
-  );
+export default function PipelinePage() {
+  return <PipelineBoard />;
 }
