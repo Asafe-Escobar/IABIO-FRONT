@@ -141,8 +141,11 @@ function Editor({
   const onSubmit = async (values: AgentFormValues, mode: "save" | "canary") => {
     const input = toProfileInput(profile, values);
     try {
-      if (isAdmin && values.handoffThreshold !== settings.handoffThreshold) {
-        await updateSettings.mutateAsync({ handoffThreshold: values.handoffThreshold });
+      const triggersChanged = (Object.keys(values.handoffTriggers) as (keyof typeof values.handoffTriggers)[]).some(
+        (key) => values.handoffTriggers[key] !== settings.handoffTriggers[key],
+      );
+      if (isAdmin && (values.handoffThreshold !== settings.handoffThreshold || triggersChanged)) {
+        await updateSettings.mutateAsync({ handoffThreshold: values.handoffThreshold, handoffTriggers: values.handoffTriggers });
       }
       if (mode === "canary") {
         const created = await startCanary.mutateAsync(input);
@@ -180,7 +183,7 @@ function Editor({
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
         <AgentForm
           key={version}
-          defaultValues={toFormValues(profile, settings.handoffThreshold)}
+          defaultValues={toFormValues(profile, settings)}
           canEditThreshold={isAdmin}
           onSubmit={(values, mode) => void onSubmit(values, mode)}
         />

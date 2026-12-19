@@ -1,7 +1,8 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
+import { api } from "@/lib/api";
 import { mockDb } from "@/mocks/db";
 import { renderWithProviders, signIn } from "@/test/utils";
 
@@ -38,5 +39,25 @@ describe("knowledge base", () => {
     await user.click(screen.getByRole("button", { name: "Excluir Convênios" }));
     await user.click(await screen.findByRole("button", { name: "Excluir" }));
     await waitFor(() => expect(screen.queryByText("Convênios")).not.toBeInTheDocument());
+  });
+
+  it("uploads a file as a new document", async () => {
+    // jsdom File bytes cannot go through fetch in Vitest: stub the call and check the multipart body.
+    const now = new Date().toISOString();
+    const post = vi.spyOn(api, "POST").mockImplementation((async (path: string, init: { body: FormData }) => {
+      const file = init.body.get("file") as File;
+      const doc = { id: "up-1", title: file.name, content: "", sourceUrl: null, active: true, createdAt: now, updatedAt: now };
+      mockDb.knowledgeDocs.unshift(doc);
+      return { data: path === "/v1/knowledge-docs/upload" ? doc : undefined, response: new Response(null, { status: 201 }) };
+    }) as never);
+    signIn("manager");
+    renderWithProviders(<KnowledgeBase />);
+    const user = userEvent.setup();
+    await screen.findByText("Tabela de preços");
+    const file = new File(["Atendemos Fortaleza e Caucaia."], "cidades.txt", { type: "text/plain" });
+    await user.upload(screen.getByLabelText("Arquivo para a base de conhecimento"), file);
+    expect(await screen.findByText("cidades.txt")).toBeInTheDocument();
+    expect(post).toHaveBeenCalledWith("/v1/knowledge-docs/upload", expect.objectContaining({ body: expect.any(FormData) }));
+    post.mockRestore();
   });
 });

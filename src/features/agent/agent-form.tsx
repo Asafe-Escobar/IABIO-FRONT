@@ -1,7 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { CheckIcon, PlusIcon, Trash2Icon } from "lucide-react";
+import { PlusIcon, Trash2Icon } from "lucide-react";
 import { Controller, useFieldArray, useForm, useWatch, type Control } from "react-hook-form";
 
 import { Button } from "@/components/ui/button";
@@ -14,12 +14,12 @@ import { TONES, agentFormSchema, type AgentFormValues } from "./schema";
 
 export const AGENT_FORM_ID = "agent-form";
 
-/** Always-on handoff triggers (AGENTS.md section 9; reasons of the handoff API). */
-const HANDOFF_TRIGGERS = [
-  "Lead pediu para falar com uma pessoa",
-  "Negociação fora da política (desconto, parcelamento especial)",
-  "Reclamação ou irritação detectada",
-  "Não achou a resposta na base 2 vezes seguidas",
+/** Handoff triggers (PUT /v1/settings/ai handoffTriggers), labels from docs/design. */
+const HANDOFF_TRIGGERS: [keyof AgentFormValues["handoffTriggers"], string][] = [
+  ["lead_requested_human", "Lead pediu para falar com uma pessoa"],
+  ["out_of_policy_negotiation", "Negociação fora da política (desconto, parcelamento especial)"],
+  ["complaint_or_sensitive", "Reclamação ou irritação detectada"],
+  ["knowledge_gap", "Não achou a resposta na base 2 vezes seguidas"],
 ];
 
 export function Card({ title, aside, children }: { title: string; aside?: React.ReactNode; children: React.ReactNode }) {
@@ -238,17 +238,16 @@ export function AgentForm({
 
       <Card title="Quando passar para o atendente">
         <Threshold control={control} canEdit={canEditThreshold} />
-        <ul className="mt-5 space-y-3 text-sm">
-          {HANDOFF_TRIGGERS.map((trigger) => (
-            <li key={trigger} className="flex items-center gap-3">
-              <span className="flex size-5 items-center justify-center rounded bg-primary text-primary-foreground" aria-hidden>
-                <CheckIcon className="size-3.5" />
-              </span>
-              {trigger}
-            </li>
+        <fieldset className="mt-5 space-y-3 text-sm" disabled={!canEditThreshold}>
+          <legend className="sr-only">Gatilhos de transferência</legend>
+          {HANDOFF_TRIGGERS.map(([key, label]) => (
+            <label key={key} className="flex items-center gap-3">
+              <input type="checkbox" className="size-5 accent-primary" {...register(`handoffTriggers.${key}`)} />
+              {label}
+            </label>
           ))}
-        </ul>
-        <p className="mt-3 text-xs text-muted-foreground">Estes gatilhos estão sempre ativos.</p>
+        </fieldset>
+        {!canEditThreshold ? <p className="mt-3 text-xs text-muted-foreground">Só o administrador altera os gatilhos.</p> : null}
       </Card>
     </form>
   );
