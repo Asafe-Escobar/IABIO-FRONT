@@ -6,7 +6,7 @@ type S = components["schemas"];
 export interface AgentMockState {
   profiles: S["AgentProfileVersion"][];
   canary: { version: number; percent: number } | null;
-  settings: { enabled: boolean; handoffThreshold: number; handoffTriggers: S["AiSettings"]["handoffTriggers"] };
+  settings: Pick<S["AiSettings"], "enabled" | "aiProvider" | "handoffThreshold" | "handoffTriggers">;
   draft: S["OnboardingSubmission"] | null;
   submissions: S["OnboardingSubmission"][];
   integrations: S["Integration"][];
@@ -72,7 +72,7 @@ export const MOCK_FORM: S["FormDefinition"] = {
       fields: [
         { key: "name", label: "Nome do assistente", type: "text", required: true },
         { key: "emojis", label: "Pode usar emojis", type: "boolean" },
-        { key: "examples", label: "Frases de exemplo", type: "textarea", help: "3 a 5 frases no jeito da empresa." },
+        { key: "examples", label: "Frases de exemplo", type: "tags", required: true, minItems: 3, maxItems: 5, help: "3 a 5 frases no jeito da empresa." },
       ],
     },
     {
@@ -148,6 +148,7 @@ export function createAgentState(now: number): AgentMockState {
     canary: null,
     settings: {
       enabled: true,
+      aiProvider: null,
       handoffThreshold: 70,
       handoffTriggers: { lead_requested_human: true, out_of_policy_negotiation: true, complaint_or_sensitive: true, knowledge_gap: true },
     },
