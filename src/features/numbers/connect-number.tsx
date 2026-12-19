@@ -3,12 +3,12 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2Icon, Loader2Icon, RefreshCwIcon } from "lucide-react";
-import QRCode from "qrcode";
 import { useEffect, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
 
+import { QrImage } from "@/components/qr-image";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -42,25 +42,6 @@ function useSecondsLeft(expiresAt: string | undefined): number {
   return expiresAt ? Math.max(0, Math.round((Date.parse(expiresAt) - now) / 1000)) : 0;
 }
 
-function QrImage({ text }: { text: string }) {
-  const [src, setSrc] = useState<string | null>(null);
-  useEffect(() => {
-    let active = true;
-    void QRCode.toDataURL(text, { margin: 1, width: 256 }).then((url) => active && setSrc(url));
-    return () => {
-      active = false;
-    };
-  }, [text]);
-  return src ? (
-    // eslint-disable-next-line @next/next/no-img-element -- generated data URL
-    <img src={src} alt="QR code para conectar o WhatsApp" width={256} height={256} className="rounded-lg border" />
-  ) : (
-    <div className="flex size-64 items-center justify-center rounded-lg border">
-      <Loader2Icon className="animate-spin text-muted-foreground" aria-hidden />
-    </div>
-  );
-}
-
 function Pairing({
   pairing,
   onRenew,
@@ -77,7 +58,7 @@ function Pairing({
       {expired ? (
         <p className="py-8 text-sm text-muted-foreground">{pairing.method === "qr" ? "O QR code expirou." : "O código expirou."}</p>
       ) : pairing.method === "qr" ? (
-        <QrImage text={pairing.qr} />
+        <QrImage text={pairing.qr} label="QR code para conectar o WhatsApp" />
       ) : (
         <p className="rounded-lg border px-6 py-4 font-mono text-3xl font-semibold tracking-[0.3em]" aria-label={`Código ${pairing.code.split("").join(" ")}`}>
           {pairing.code.slice(0, 4)}-{pairing.code.slice(4)}

@@ -9,7 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/lib/auth/auth-provider";
 import { clearLogoutReason, peekLogoutReason } from "@/lib/auth/session-storage";
-import { HOME_PATH } from "@/lib/navigation";
+import { homePathFor } from "@/lib/navigation";
 
 import { LoginForm } from "./login-form";
 
@@ -30,8 +30,8 @@ export function LoginScreen() {
   const router = useRouter();
 
   useEffect(() => {
-    if (state.status === "authenticated") router.replace(HOME_PATH);
-  }, [state.status, router]);
+    if (state.status === "authenticated") router.replace(state.user.mustChangePassword ? "/password" : homePathFor(state.user));
+  }, [state, router]);
 
   return (
     <main className="flex min-h-dvh items-center justify-center bg-muted/40 p-4">

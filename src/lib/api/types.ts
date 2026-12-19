@@ -10,6 +10,10 @@ export type ErrorResponse = Schemas["ErrorResponse"];
 export type ApiErrorCode = ErrorResponse["error"]["code"];
 export type User = Schemas["User"];
 export type UserRole = User["role"];
+/** GET /v1/auth/me: an institution user, or the platform super admin (inside a tenant or not). */
+export type SessionUser = Schemas["Session"];
+/** A session acting inside a tenant (every page outside /platform). */
+export type TenantSession = SessionUser & { role: UserRole; tenantId: string };
 export type Contact = Schemas["Contact"];
 export type Opportunity = Schemas["Opportunity"];
 export type OpportunityDetail = Schemas["OpportunityDetail"];

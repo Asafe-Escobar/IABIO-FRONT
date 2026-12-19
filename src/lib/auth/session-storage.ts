@@ -1,10 +1,10 @@
-import type { User } from "@/lib/api/types";
+import type { SessionUser } from "@/lib/api/types";
 
 import { isTokenExpired } from "./jwt";
 
 export interface StoredSession {
   token: string;
-  user: User;
+  user: SessionUser;
 }
 
 const SESSION_KEY = "iabio.session";
@@ -30,7 +30,7 @@ export function readSession(now: number = Date.now()): StoredSession | null {
   if (!raw) return null;
   try {
     const parsed = JSON.parse(raw) as Partial<StoredSession>;
-    if (typeof parsed.token !== "string" || !parsed.user || isTokenExpired(parsed.token, now)) return null;
+    if (typeof parsed.token !== "string" || !parsed.user?.kind || isTokenExpired(parsed.token, now)) return null;
     return { token: parsed.token, user: parsed.user };
   } catch {
     return null;
