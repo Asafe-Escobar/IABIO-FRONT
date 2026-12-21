@@ -30,18 +30,37 @@ describe("connectors", () => {
     expect(document.body.textContent).not.toContain("dg-secret-1234");
   });
 
-  it("validates Claude-only models", async () => {
+  it("accepts any model id and a custom API base URL, and clears the base URL", async () => {
     signIn("admin");
     renderWithProviders(<Connectors />);
     const user = userEvent.setup();
-    const card = (await screen.findByRole("heading", { name: "IA (Claude)" })).closest("article")!;
+    const card = (await screen.findByRole("heading", { name: "IA (Anthropic)" })).closest("article")!;
     await user.click(within(card).getByRole("button", { name: "Configurar" }));
     const dialog = await screen.findByRole("dialog");
     const model = within(dialog).getByLabelText("Modelo principal");
     await user.clear(model);
-    await user.type(model, "gpt-5");
+    await user.type(model, "openrouter/anthropic/claude-sonnet");
+    const base = within(dialog).getByLabelText("URL base da API (opcional)");
+    await user.type(base, "ftp://invalido");
     await user.click(within(dialog).getByRole("button", { name: "Salvar" }));
-    expect((await within(dialog).findAllByText("Use um modelo Claude (claude-…).")).length).toBeGreaterThan(0);
+    expect(await within(dialog).findByText(/URL http\(s\) válida/)).toBeInTheDocument();
+
+    await user.clear(base);
+    await user.type(base, "https://openrouter.ai/api/v1");
+    await user.click(within(dialog).getByRole("button", { name: "Salvar" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    const saved = mockDb.agent.integrations.find((item) => item.provider === "anthropic")!;
+    expect(saved.config).toMatchObject({ mainModel: "openrouter/anthropic/claude-sonnet", baseUrl: "https://openrouter.ai/api/v1" });
+
+    // Reopen and clear the field: sent as null so the connector goes back to the official API.
+    await user.click(within(card).getByRole("button", { name: "Configurar" }));
+    const reopened = await screen.findByRole("dialog");
+    const reopenedBase = within(reopened).getByLabelText("URL base da API (opcional)");
+    expect(reopenedBase).toHaveValue("https://openrouter.ai/api/v1");
+    await user.clear(reopenedBase);
+    await user.click(within(reopened).getByRole("button", { name: "Salvar" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(saved.config.baseUrl).toBeNull();
   });
 });
 

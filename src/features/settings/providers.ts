@@ -11,12 +11,14 @@ export type ConfigField = {
   options?: { value: string; label: string }[];
   pattern?: { value: RegExp; message: string };
   help?: string;
+  /** Empty input clears the stored value (sent as null) instead of being ignored on merge. */
+  clearable?: boolean;
 };
 
 export const PROVIDERS: Record<Provider, { title: string; description: string; fields: ConfigField[] }> = {
   anthropic: {
-    title: "IA (Claude)",
-    description: "Modelos que conversam com os leads. Só modelos Claude.",
+    title: "IA (Anthropic)",
+    description: "Modelos que conversam com os leads. Qualquer modelo aceito pelo endpoint (Claude ou compatível).",
     fields: [
       {
         key: "keySource",
@@ -27,8 +29,16 @@ export const PROVIDERS: Record<Provider, { title: string; description: string; f
           { value: "own", label: "Chave própria" },
         ],
       },
-      { key: "mainModel", label: "Modelo principal", type: "text", pattern: { value: /^claude-[a-z0-9.-]+$/, message: "Use um modelo Claude (claude-…)." } },
-      { key: "fastModel", label: "Modelo rápido", type: "text", pattern: { value: /^claude-[a-z0-9.-]+$/, message: "Use um modelo Claude (claude-…)." } },
+      { key: "mainModel", label: "Modelo principal", type: "text", help: "Qualquer id de modelo aceito pelo provedor (ex.: claude-sonnet-5-5, gpt-5.5, llama3.1:8b)." },
+      { key: "fastModel", label: "Modelo rápido", type: "text" },
+      {
+        key: "baseUrl",
+        label: "URL base da API (opcional)",
+        type: "text",
+        clearable: true,
+        pattern: { value: /^https?:\/\/\S+$/i, message: "Informe uma URL http(s) válida (ex.: https://openrouter.ai/api/v1)." },
+        help: "Preencha para qualquer API compatível (OpenRouter, Groq, Ollama, proxy…). Vazio usa a API oficial.",
+      },
       {
         key: "effort",
         label: "Esforço",
@@ -40,7 +50,7 @@ export const PROVIDERS: Record<Provider, { title: string; description: string; f
   },
   openai: {
     title: "IA (OpenAI)",
-    description: "Modelos OpenAI que conversam com os leads.",
+    description: "Modelos que conversam com os leads. Qualquer modelo aceito pelo endpoint (OpenAI ou compatível).",
     fields: [
       {
         key: "keySource",
@@ -51,8 +61,16 @@ export const PROVIDERS: Record<Provider, { title: string; description: string; f
           { value: "own", label: "Chave própria" },
         ],
       },
-      { key: "mainModel", label: "Modelo principal", type: "text" },
+      { key: "mainModel", label: "Modelo principal", type: "text", help: "Qualquer id de modelo aceito pelo provedor (ex.: gpt-5.5, openrouter/…, llama3.1:8b)." },
       { key: "fastModel", label: "Modelo rápido", type: "text" },
+      {
+        key: "baseUrl",
+        label: "URL base da API (opcional)",
+        type: "text",
+        clearable: true,
+        pattern: { value: /^https?:\/\/\S+$/i, message: "Informe uma URL http(s) válida (ex.: https://openrouter.ai/api/v1)." },
+        help: "Preencha para qualquer API compatível (OpenRouter, Groq, Ollama, proxy…). Vazio usa a API oficial.",
+      },
       {
         key: "effort",
         label: "Esforço",

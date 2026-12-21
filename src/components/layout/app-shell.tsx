@@ -4,7 +4,7 @@ import { MenuIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
@@ -35,7 +35,7 @@ function NavSkeleton() {
  * session to /login. Always renders `children` (a Next.js requirement for layouts); each page
  * gates its own content with <PageGuard>.
  */
-export function AppShell({ children }: { children: React.ReactNode }) {
+function AppShellInner({ children }: { children: React.ReactNode }) {
   const { state } = useAuth();
   const router = useRouter();
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -138,5 +138,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </main>
       </div>
     </div>
+  );
+}
+
+/**
+ * Next 16 (cacheComponents) refuses URL data (`usePathname`) in a Client Component outside
+ * <Suspense> during prerender; the shell streams in after the static fallback.
+ */
+export function AppShell({ children }: { children: React.ReactNode }) {
+  return (
+    <Suspense fallback={<div className="min-h-dvh" />}>
+      <AppShellInner>{children}</AppShellInner>
+    </Suspense>
   );
 }
