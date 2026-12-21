@@ -491,6 +491,25 @@ export function createClinicalHandlers({ url, authenticate, errorBody }: Helpers
     if (upload.size > EXAM_FILE_MAX_BYTES) return { error: HttpResponse.json(errorBody("PAYLOAD_TOO_LARGE", "Arquivo maior que 10 MB"), { status: 413 }) };
     return { file: upload };
   };
+  const AUDIO_MIME_TYPES = ["audio/webm", "audio/ogg", "audio/mpeg", "audio/mp3", "audio/mp4", "audio/m4a", "audio/x-m4a", "audio/wav", "audio/x-wav", "audio/wave", "video/webm", "video/ogg"];
+  const AUDIO_MAX_BYTES = 25 * 1024 * 1024;
+  const readAudioFile = async (request: Request): Promise<{ error: Response } | { file: File }> => {
+    if (!(request.headers.get("content-type") ?? "").toLowerCase().includes("multipart/form-data")) {
+      return { error: HttpResponse.json(errorBody("BAD_REQUEST", "Envie multipart/form-data com o campo file"), { status: 400 }) };
+    }
+    const form = await request.formData().catch(() => null);
+    const entry = form?.get("file");
+    const isFile = typeof entry === "object" && entry !== null && typeof (entry as File).arrayBuffer === "function" && typeof (entry as File).name === "string";
+    if (!isFile) return { error: HttpResponse.json(errorBody("BAD_REQUEST", "Campo file ausente"), { status: 400 }) };
+    const upload = entry as File;
+    const mime = upload.type.toLowerCase().split(";")[0]?.trim() ?? "";
+    if (!AUDIO_MIME_TYPES.includes(mime)) {
+      return { error: HttpResponse.json(errorBody("UNPROCESSABLE", "Formato de áudio não suportado: envie WEBM, OGG, MP3, M4A ou WAV"), { status: 422 }) };
+    }
+    if (upload.size === 0) return { error: HttpResponse.json(errorBody("UNPROCESSABLE", "Arquivo de áudio vazio"), { status: 422 }) };
+    if (upload.size > AUDIO_MAX_BYTES) return { error: HttpResponse.json(errorBody("PAYLOAD_TOO_LARGE", "Áudio maior que 25 MB"), { status: 413 }) };
+    return { file: upload };
+  };
   const saveAttachment = async (examId: string, file: File) => {
     const id = newId();
     const meta = { id, examId, fileName: file.name, mimeType: file.type.toLowerCase(), sizeBytes: file.size, createdAt: new Date().toISOString() };
@@ -588,6 +607,68 @@ export function createClinicalHandlers({ url, authenticate, errorBody }: Helpers
       const exam = { id: newId(), patientContactId: String(params.pid), collectedAt: body.collectedAt, labName: body.labName ?? null, source: "manual" as const, status: "reviewed" as const, analytes, attachments: [] as { id: string; fileName: string; mimeType: string; sizeBytes: number; createdAt: string }[] };
       clinicalDb.exams.unshift(exam);
       return HttpResponse.json(exam, { status: 201 });
+    }),
+    http.post(url("/v1/clinical/exams/:examId/ai-extract"), async ({ request, params }) => {
+      const g = guard(request, DOCTOR);
+      if (g.error) return g.error;
+      const exam = clinicalDb.exams.find((e) => e.id === params.examId);
+      if (!exam) return notFound();
+      const body = (await request.json().catch(() => ({}))) as { attachmentId?: string; apply?: boolean } | null;
+      const attachments = exam.attachments ?? [];
+      const attachment = body?.attachmentId ? attachments.find((a) => a.id === body.attachmentId) : attachments[attachments.length - 1];
+      if (body?.attachmentId && !attachment) return HttpResponse.json(errorBody("NOT_FOUND", "Anexo não encontrado"), { status: 404 });
+      if (!attachment) return HttpResponse.json(errorBody("UNPROCESSABLE", "Exame sem anexo para extração por IA"), { status: 422 });
+      const analytes = [
+        { name: "ferritina", label: "Ferritina", value: 45, unit: "ng/mL", referenceMin: 15, referenceMax: 150, targetMin: 50, targetMax: 200, confidence: 0.92 },
+        { name: "vitamina_d", label: "Vitamina D", value: 35, unit: "ng/mL", referenceMin: 30, referenceMax: 100, targetMin: 40, targetMax: 60, confidence: 0.88 },
+      ];
+      const notes = "Extração simulada de teste";
+      const apply = body?.apply === true;
+      if (apply) {
+        const created = analytes.map((a) => ({
+          id: newId(),
+          name: a.name,
+          label: a.label,
+          value: a.value,
+          unit: a.unit,
+          status: a.value < 10 ? "below_reference" : a.value < 50 ? "below_target" : "in_target",
+          critical: a.value < 5,
+        }));
+        exam.analytes.push(...created);
+        exam.status = "reviewed";
+      }
+      return HttpResponse.json({ analytes, notes, attachmentId: attachment.id, applied: apply });
+    }),
+    http.post(url("/v1/clinical/patients/:pid/transcribe"), async ({ request, params }) => {
+      const g = guard(request, DOCTOR);
+      if (g.error) return g.error;
+      const patient = clinicalDb.patients.find((p) => p.id === params.pid);
+      if (!patient) return notFound();
+      const upload = await readAudioFile(request);
+      if ("error" in upload) return upload.error;
+      return HttpResponse.json({ text: "Paciente relata dor de cabeça há dois dias, sem febre. Sono irregular e pouca ingestão de água." });
+    }),
+    http.get(url("/v1/patient/documents"), ({ request }) => {
+      const g = guard(request, PATIENT);
+      if (g.error) return g.error;
+      const items = clinicalDb.clinicalDocuments
+        .filter((d) => d.patientContactId === PATIENT_ONE && d.status === "issued")
+        .sort((a, b) => b.issuedAt.localeCompare(a.issuedAt))
+        .map((d) => {
+          const doctor = DOCTORS.find((member) => member.id === d.doctorUserId);
+          return {
+            id: d.id,
+            kind: d.kind,
+            title: d.title,
+            body: d.body,
+            issuedAt: d.issuedAt,
+            issuerName: doctor?.name ?? "",
+            specialty: doctor?.specialty ?? "physician",
+            verificationCode: d.verificationCode,
+            status: d.status,
+          };
+        });
+      return HttpResponse.json({ items });
     }),
     http.get(url("/v1/clinical/patients/:pid/exam-alerts"), ({ request, params }) => {
       const g = guard(request, DOCTOR);

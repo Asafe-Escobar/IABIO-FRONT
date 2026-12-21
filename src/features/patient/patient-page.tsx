@@ -1,7 +1,8 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { PrinterIcon } from "lucide-react";
+import { FileTextIcon, PrinterIcon } from "lucide-react";
+import QRCode from "qrcode";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -19,6 +20,7 @@ import { useCurrentUser } from "@/lib/auth/auth-provider";
 import { actionErrorMessage } from "@/features/inbox/errors";
 import { cn } from "@/lib/utils";
 import { formatListTime } from "@/features/inbox/format";
+import { DOCUMENT_KIND_LABELS, SPECIALTY_LABELS } from "@/features/clinical/clinical-labels";
 import { EXAM_FILE_ACCEPT, openExamAttachment, uploadExamAttachment, validateExamFile } from "@/features/clinical/exam-files";
 import { usePrintableDocument } from "@/features/clinical/printable-document";
 
@@ -227,6 +229,70 @@ function ConsentsCard() {
 }
 
 type PatientReport = paths["/v1/patient/reports"]["get"]["responses"][200]["content"]["application/json"]["items"][number];
+type PatientDocument = paths["/v1/patient/documents"]["get"]["responses"][200]["content"]["application/json"]["items"][number];
+
+function PatientDocumentCard({ document: doc, patientName }: { document: PatientDocument; patientName: string }) {
+  const { print, printArea } = usePrintableDocument();
+  const printDocument = async () => {
+    const verificationUrl = `${window.location.origin}/verificar-documento/${encodeURIComponent(doc.verificationCode)}`;
+    let qrDataUrl: string | null = null;
+    try {
+      qrDataUrl = await QRCode.toDataURL(verificationUrl, { margin: 1, width: 220 });
+    } catch {
+      qrDataUrl = null;
+    }
+    print({
+      kind: "clinical_document",
+      patientName,
+      documentKindLabel: DOCUMENT_KIND_LABELS[doc.kind] ?? doc.kind,
+      title: doc.title,
+      body: doc.body,
+      issuedAt: doc.issuedAt,
+      status: doc.status,
+      issuerName: doc.issuerName || "Equipe clínica",
+      issuerSpecialty: doc.specialty,
+      verificationCode: doc.verificationCode,
+      verificationUrl,
+      qrDataUrl,
+    });
+  };
+  return (
+    <article className={card}>
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0">
+          <span className="rounded-full bg-orange-500/10 px-2.5 py-0.5 text-xs font-semibold text-orange-700">{DOCUMENT_KIND_LABELS[doc.kind] ?? doc.kind}</span>
+          <h3 className="mt-1.5 font-sans text-[15px] font-semibold">{doc.title}</h3>
+        </div>
+        <span className="text-xs text-muted-foreground">{new Date(doc.issuedAt).toLocaleDateString("pt-BR")}</span>
+      </div>
+      <dl className="mt-3 grid gap-2 text-xs text-muted-foreground sm:grid-cols-2">
+        <div>
+          <dt className="font-semibold uppercase tracking-wide">Emitido em</dt>
+          <dd className="mt-0.5 text-foreground">{new Date(doc.issuedAt).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}</dd>
+        </div>
+        <div>
+          <dt className="font-semibold uppercase tracking-wide">Emissor</dt>
+          <dd className="mt-0.5 text-foreground">
+            {doc.issuerName || "Equipe clínica"} · {SPECIALTY_LABELS[doc.specialty] ?? doc.specialty}
+          </dd>
+        </div>
+        <div className="sm:col-span-2">
+          <dt className="font-semibold uppercase tracking-wide">Código de verificação</dt>
+          <dd className="mt-0.5 text-foreground">
+            <code>{doc.verificationCode}</code>
+          </dd>
+        </div>
+      </dl>
+      <div className="mt-3">
+        <Button size="sm" variant="outline" onClick={() => void printDocument()}>
+          <PrinterIcon aria-hidden />
+          Imprimir / Salvar PDF
+        </Button>
+      </div>
+      {printArea}
+    </article>
+  );
+}
 
 function ReportCard({ report, patientName }: { report: PatientReport; patientName: string }) {
   const { print, printArea } = usePrintableDocument();
@@ -270,6 +336,7 @@ function ReportCard({ report, patientName }: { report: PatientReport; patientNam
 function PatientPortalContent() {
   const me = useCurrentUser();
   const reports = useQuery({ queryKey: [...KEY, "reports"], queryFn: ({ signal }) => unwrap(api.GET("/v1/patient/reports", { signal })) });
+  const documents = useQuery({ queryKey: [...KEY, "documents"], queryFn: ({ signal }) => unwrap(api.GET("/v1/patient/documents", { signal })) });
   const prescriptions = useQuery({ queryKey: [...KEY, "prescriptions"], queryFn: ({ signal }) => unwrap(api.GET("/v1/patient/prescriptions", { signal })) });
   const measurements = useQuery({ queryKey: [...KEY, "measurements"], queryFn: ({ signal }) => unwrap(api.GET("/v1/patient/measurements", { signal })) });
   const appointments = useQuery({ queryKey: [...KEY, "appointments"], queryFn: ({ signal }) => unwrap(api.GET("/v1/patient/appointments", { signal })) });
@@ -284,6 +351,28 @@ function PatientPortalContent() {
           <EmptyState title="Nenhum relatório publicado" description="Quando seu médico publicar um relatório, ele aparece aqui." />
         ) : (
           reports.data.items.map((r) => <ReportCard key={r.id} report={r} patientName={me.name} />)
+        )}
+      </section>
+
+      <section aria-labelledby="documents-heading" className="space-y-3">
+        <h2 id="documents-heading" className="font-sans text-lg font-semibold">Meus documentos</h2>
+        {documents.isPending ? (
+          <LoadingState rows={2} />
+        ) : documents.isError ? (
+          <ErrorState description={describeApiError(documents.error)} onRetry={() => void documents.refetch()} />
+        ) : documents.data.items.length === 0 ? (
+          <EmptyState
+            icon={FileTextIcon}
+            title="Nenhum documento emitido ainda"
+            description="Atestados, declarações de comparecimento, encaminhamentos, laudos e pedidos de exames emitidos pelo seu médico aparecem aqui."
+            className={card}
+          />
+        ) : (
+          <div className="grid gap-4 lg:grid-cols-2">
+            {documents.data.items.map((doc) => (
+              <PatientDocumentCard key={doc.id} document={doc} patientName={me.name} />
+            ))}
+          </div>
         )}
       </section>
 

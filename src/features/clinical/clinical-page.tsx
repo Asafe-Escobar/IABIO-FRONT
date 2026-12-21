@@ -48,6 +48,7 @@ import { OverviewSection, PatientHero, patientInitials } from "./overview-sectio
 import { usePrintableDocument } from "./printable-document";
 import { SpecialtyAssessmentsSection } from "./specialty-assessments-section";
 import { VitalSignsSection } from "./vital-signs-section";
+import { VoiceScribe } from "./voice-scribe";
 import { clinicalKeys, type ClinicalTab } from "./query-keys";
 import { useInvalidate } from "./use-invalidate";
 import { actionErrorMessage } from "@/features/inbox/errors";
@@ -57,6 +58,7 @@ import { cn } from "@/lib/utils";
 type ClinicalNote = paths["/v1/clinical/patients/{patientContactId}/notes"]["get"]["responses"][200]["content"]["application/json"]["items"][number];
 type Prescription = paths["/v1/clinical/patients/{patientContactId}/prescriptions"]["get"]["responses"][200]["content"]["application/json"]["items"][number];
 type ClinicalReport = paths["/v1/clinical/patients/{patientContactId}/reports"]["get"]["responses"][200]["content"]["application/json"]["items"][number];
+type ExamExtraction = paths["/v1/clinical/exams/{examId}/ai-extract"]["post"]["responses"][200]["content"]["application/json"];
 interface ProfessionalOption {
   id: string;
   name: string;
@@ -187,6 +189,15 @@ function NotesSection({ pid, patientName }: { pid: string; patientName: string }
       <div className={card}>
         <h3 className="font-sans text-[15px] font-semibold">Novo prontuário SOAP</h3>
         <p className="mt-1 text-xs text-muted-foreground">Notas privadas nunca aparecem no portal do paciente.</p>
+        <VoiceScribe
+          pid={pid}
+          onUseText={(text) =>
+            setForm((current) => ({
+              ...current,
+              subjective: current.subjective.trim() ? `${current.subjective.trim()}\n${text}` : text,
+            }))
+          }
+        />
         <div className="mt-4 grid gap-3 sm:grid-cols-2">
           <Field label="Subjetivo">
             <Textarea id="soap-subjective" aria-label="Subjetivo" rows={2} value={form.subjective} onChange={(e) => setForm({ ...form, subjective: e.target.value })} />
@@ -383,6 +394,36 @@ function ExamsSection({ pid }: { pid: string }) {
   });
   const [form, setForm] = useState({ collectedAt: new Date().toISOString().slice(0, 10), labName: "", name: "", value: "", unit: "", referenceMin: "", referenceMax: "", targetMin: "", targetMax: "" });
   const [file, setFile] = useState<File | null>(null);
+  const [extraction, setExtraction] = useState<{ examId: string; data: ExamExtraction } | null>(null);
+  const [aiError, setAiError] = useState<{ examId: string; message: string } | null>(null);
+  const extract = useMutation({
+    mutationFn: (vars: { examId: string; attachmentId?: string; apply?: boolean }) =>
+      unwrap(
+        api.POST("/v1/clinical/exams/{examId}/ai-extract", {
+          params: { path: { examId: vars.examId } },
+          body: {
+            ...(vars.attachmentId ? { attachmentId: vars.attachmentId } : {}),
+            ...(vars.apply ? { apply: true } : {}),
+          },
+        }),
+      ),
+    onSuccess: (data, vars) => {
+      setAiError(null);
+      if (vars.apply) {
+        setExtraction(null);
+        invalidate();
+        toast.success("Analitos aplicados ao exame.");
+      } else {
+        setExtraction({ examId: vars.examId, data });
+      }
+    },
+    onError: (e, vars) => {
+      const message = e instanceof ApiError ? actionErrorMessage(e) : e instanceof Error ? e.message : actionErrorMessage(e);
+      setExtraction(null);
+      setAiError({ examId: vars.examId, message });
+    },
+  });
+  const rangeLabel = (min: number | null, max: number | null) => (min != null || max != null ? `${min ?? "…"}–${max ?? "…"}` : "—");
   const add = useMutation({
     mutationFn: async () => {
       if (file) validateExamFile(file);
@@ -486,6 +527,21 @@ function ExamsSection({ pid }: { pid: string }) {
                   {a.fileName}
                 </Button>
               ))}
+              {(exam.attachments ?? []).length > 0 ? (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    setAiError(null);
+                    setExtraction(null);
+                    extract.mutate({ examId: exam.id });
+                  }}
+                  disabled={extract.isPending}
+                >
+                  <SparklesIcon aria-hidden />
+                  {extract.isPending && extract.variables?.examId === exam.id && !extract.variables.apply ? "Lendo…" : "Ler com IA"}
+                </Button>
+              ) : null}
               <label className="text-xs text-muted-foreground">
                 Anexar arquivo:{" "}
                 <input
@@ -507,6 +563,74 @@ function ExamsSection({ pid }: { pid: string }) {
                 />
               </label>
             </div>
+
+            {extract.isPending && extract.variables?.examId === exam.id ? (
+              <div className="mt-3">
+                <LoadingState rows={1} label={extract.variables.apply ? "Aplicando analitos ao exame…" : "Lendo exame com IA…"} />
+              </div>
+            ) : null}
+            {aiError?.examId === exam.id ? (
+              <ErrorState
+                title="Não foi possível ler o exame com IA"
+                description={aiError.message}
+                className="mt-3 py-5"
+              />
+            ) : null}
+            {extraction?.examId === exam.id ? (
+              <section aria-label="Prévia da extração por IA" className="mt-4 rounded-xl border border-ai-border bg-ai-summary p-4">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <p className="text-sm font-semibold">Prévia da extração por IA</p>
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                      {extraction.data.analytes.length} analito(s) encontrado(s) no anexo. Revise os valores e faixas antes de aplicar ao exame.
+                    </p>
+                  </div>
+                </div>
+                {extraction.data.analytes.length ? (
+                  <div className="mt-3 overflow-x-auto rounded-lg border bg-card">
+                    <table className="w-full text-xs">
+                      <thead className="border-b text-left text-muted-foreground">
+                        <tr>
+                          <th className="p-2">Analito</th>
+                          <th className="p-2">Valor</th>
+                          <th className="p-2">Referência</th>
+                          <th className="p-2">Alvo</th>
+                          <th className="p-2">Confiança</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {extraction.data.analytes.map((a, index) => (
+                          <tr key={`${a.name}-${index}`} className="border-b last:border-0">
+                            <td className="p-2 font-medium">{a.label ?? a.name}</td>
+                            <td className="p-2 tabular-nums">
+                              {a.value} {a.unit ?? ""}
+                            </td>
+                            <td className="p-2 text-muted-foreground">{rangeLabel(a.referenceMin, a.referenceMax)}</td>
+                            <td className="p-2 text-muted-foreground">{rangeLabel(a.targetMin, a.targetMax)}</td>
+                            <td className="p-2 tabular-nums">{a.confidence != null ? `${Math.round(a.confidence * 100)}%` : "—"}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : (
+                  <p className="mt-3 text-sm text-muted-foreground">Nenhum analito reconhecido neste anexo.</p>
+                )}
+                {extraction.data.notes ? <p className="mt-2 text-xs text-muted-foreground">Observações da IA: {extraction.data.notes}</p> : null}
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <Button
+                    size="sm"
+                    onClick={() => extract.mutate({ examId: exam.id, attachmentId: extraction.data.attachmentId, apply: true })}
+                    disabled={extract.isPending}
+                  >
+                    {extract.isPending ? "Aplicando…" : "Aplicar ao exame"}
+                  </Button>
+                  <Button size="sm" variant="outline" onClick={() => setExtraction(null)} disabled={extract.isPending}>
+                    Descartar
+                  </Button>
+                </div>
+              </section>
+            ) : null}
           </article>
         ))
       )}
