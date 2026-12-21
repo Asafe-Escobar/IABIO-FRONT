@@ -1,6 +1,26 @@
 "use client";
 
 import { useMutation, useQuery } from "@tanstack/react-query";
+import {
+  ActivityIcon,
+  CalendarPlusIcon,
+  ChevronRightIcon,
+  ClipboardPlusIcon,
+  FileTextIcon,
+  FlaskConicalIcon,
+  HeartPulseIcon,
+  LayoutDashboardIcon,
+  PillIcon,
+  ScaleIcon,
+  SearchIcon,
+  SparklesIcon,
+  StethoscopeIcon,
+  UserPlusIcon,
+  UsersRoundIcon,
+  XIcon,
+  type LucideIcon,
+} from "lucide-react";
+import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -15,14 +35,36 @@ import { Textarea } from "@/components/ui/textarea";
 import { api, ApiError, describeApiError, unwrap } from "@/lib/api";
 import { EvolutionSection } from "./evolution-section";
 import { EXAM_FILE_ACCEPT, openExamAttachment, uploadExamAttachment, validateExamFile } from "./exam-files";
+import { OverviewSection, PatientHero, patientInitials } from "./overview-section";
+import { clinicalKeys, type ClinicalTab } from "./query-keys";
 import { useInvalidate } from "./use-invalidate";
 import { actionErrorMessage } from "@/features/inbox/errors";
 import { formatListTime } from "@/features/inbox/format";
 import { cn } from "@/lib/utils";
 
-const KEY = ["clinical"] as const;
-
 const card = "rounded-2xl border bg-card p-5";
+const emptyCard = "rounded-2xl border-border bg-card";
+
+const CLINICAL_TABS: { value: ClinicalTab; label: string; icon: LucideIcon }[] = [
+  { value: "overview", label: "Visão geral", icon: LayoutDashboardIcon },
+  { value: "notes", label: "Prontuário SOAP", icon: ClipboardPlusIcon },
+  { value: "evolution", label: "Evolução", icon: ActivityIcon },
+  { value: "exams", label: "Exames", icon: FlaskConicalIcon },
+  { value: "body", label: "Composição", icon: ScaleIcon },
+  { value: "prescriptions", label: "Receitas", icon: PillIcon },
+  { value: "alerts", label: "Check-ins", icon: HeartPulseIcon },
+  { value: "reports", label: "Relatórios", icon: FileTextIcon },
+  { value: "ai", label: "Análise IA", icon: SparklesIcon },
+];
+
+/** Focuses a form field by id so empty-state CTAs land the user straight on the input. */
+function focusField(id: string) {
+  const el = document.getElementById(id);
+  if (el instanceof HTMLElement) {
+    el.scrollIntoView?.({ block: "center" });
+    el.focus();
+  }
+}
 const pill = "rounded-md bg-muted px-2 py-0.5 text-xs text-muted-foreground";
 
 const PRESCRIPTION_KINDS = [
@@ -56,7 +98,7 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 function NotesSection({ pid }: { pid: string }) {
   const invalidate = useInvalidate();
   const notes = useQuery({
-    queryKey: [...KEY, "notes", pid],
+    queryKey: clinicalKeys.notes(pid),
     queryFn: ({ signal }) => unwrap(api.GET("/v1/clinical/patients/{patientContactId}/notes", { params: { path: { patientContactId: pid } }, signal })),
   });
   const empty = { subjective: "", objective: "", assessment: "", plan: "", icdCodes: "", privateNotes: "" };
@@ -102,7 +144,7 @@ function NotesSection({ pid }: { pid: string }) {
         <p className="mt-1 text-xs text-muted-foreground">Notas privadas nunca aparecem no portal do paciente.</p>
         <div className="mt-4 grid gap-3 sm:grid-cols-2">
           <Field label="Subjetivo">
-            <Textarea aria-label="Subjetivo" rows={2} value={form.subjective} onChange={(e) => setForm({ ...form, subjective: e.target.value })} />
+            <Textarea id="soap-subjective" aria-label="Subjetivo" rows={2} value={form.subjective} onChange={(e) => setForm({ ...form, subjective: e.target.value })} />
           </Field>
           <Field label="Objetivo">
             <Textarea aria-label="Objetivo" rows={2} value={form.objective} onChange={(e) => setForm({ ...form, objective: e.target.value })} />
@@ -138,7 +180,13 @@ function NotesSection({ pid }: { pid: string }) {
         </select>
       </div>
       {notes.data.items.length === 0 ? (
-        <EmptyState title="Sem prontuários" description="Registre o primeiro SOAP deste paciente." />
+        <EmptyState
+          icon={ClipboardPlusIcon}
+          title="Sem prontuários"
+          description="Registre o primeiro SOAP deste paciente para começar o histórico clínico e liberar relatórios."
+          action={<Button size="sm" onClick={() => focusField("soap-subjective")}>Escrever primeiro SOAP</Button>}
+          className={emptyCard}
+        />
       ) : visible.length === 0 ? (
         <p className="text-sm text-muted-foreground">Nenhum prontuário desta especialidade.</p>
       ) : (
@@ -178,7 +226,7 @@ function NotesSection({ pid }: { pid: string }) {
 function BodySection({ pid }: { pid: string }) {
   const invalidate = useInvalidate();
   const list = useQuery({
-    queryKey: [...KEY, "measurements", pid],
+    queryKey: clinicalKeys.measurements(pid),
     queryFn: ({ signal }) => unwrap(api.GET("/v1/clinical/patients/{patientContactId}/measurements", { params: { path: { patientContactId: pid } }, signal })),
   });
   const [form, setForm] = useState({ measuredAt: new Date().toISOString().slice(0, 10), weightKg: "", bodyFatPct: "", leanMassKg: "", bmrKcal: "", source: "manual" });
@@ -210,7 +258,7 @@ function BodySection({ pid }: { pid: string }) {
         <h3 className="font-sans text-[15px] font-semibold">Nova medida de composição corporal</h3>
         <div className="mt-3 grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
           <Field label="Data"><Input aria-label="Data da medida" type="date" value={form.measuredAt} onChange={(e) => setForm({ ...form, measuredAt: e.target.value })} /></Field>
-          <Field label="Peso (kg)"><Input aria-label="Peso" type="number" step="0.1" value={form.weightKg} onChange={(e) => setForm({ ...form, weightKg: e.target.value })} /></Field>
+          <Field label="Peso (kg)"><Input id="measure-weight" aria-label="Peso" type="number" step="0.1" value={form.weightKg} onChange={(e) => setForm({ ...form, weightKg: e.target.value })} /></Field>
           <Field label="Gordura (%)"><Input aria-label="Gordura corporal" type="number" step="0.1" value={form.bodyFatPct} onChange={(e) => setForm({ ...form, bodyFatPct: e.target.value })} /></Field>
           <Field label="Massa magra (kg)"><Input aria-label="Massa magra" type="number" step="0.1" value={form.leanMassKg} onChange={(e) => setForm({ ...form, leanMassKg: e.target.value })} /></Field>
           <Field label="TMB (kcal)"><Input aria-label="TMB" type="number" value={form.bmrKcal} onChange={(e) => setForm({ ...form, bmrKcal: e.target.value })} /></Field>
@@ -226,7 +274,13 @@ function BodySection({ pid }: { pid: string }) {
         <div className="mt-4"><Button onClick={() => add.mutate()} disabled={add.isPending}>Registrar medida</Button></div>
       </div>
       {list.isPending ? <LoadingState rows={2} /> : list.isError ? <ErrorState description={describeApiError(list.error)} onRetry={() => void list.refetch()} /> : list.data.items.length === 0 ? (
-        <EmptyState title="Sem medidas" description="Registre a primeira bioimpedância ou medida manual." />
+        <EmptyState
+          icon={ScaleIcon}
+          title="Sem medidas"
+          description="Registre a primeira bioimpedância ou medida manual para acompanhar peso, gordura e massa magra."
+          action={<Button size="sm" onClick={() => focusField("measure-weight")}>Registrar primeira medida</Button>}
+          className={emptyCard}
+        />
       ) : (
         <div className="overflow-x-auto rounded-2xl border bg-card">
           <table className="w-full text-sm">
@@ -255,7 +309,7 @@ function BodySection({ pid }: { pid: string }) {
 function ExamsSection({ pid }: { pid: string }) {
   const invalidate = useInvalidate();
   const list = useQuery({
-    queryKey: [...KEY, "exams", pid],
+    queryKey: clinicalKeys.exams(pid),
     queryFn: ({ signal }) => unwrap(api.GET("/v1/clinical/patients/{patientContactId}/exams", { params: { path: { patientContactId: pid } }, signal })),
   });
   const [form, setForm] = useState({ collectedAt: new Date().toISOString().slice(0, 10), labName: "", name: "", value: "", unit: "", referenceMin: "", referenceMax: "", targetMin: "", targetMax: "" });
@@ -304,7 +358,7 @@ function ExamsSection({ pid }: { pid: string }) {
         <div className="mt-3 grid gap-3 sm:grid-cols-3 lg:grid-cols-4">
           <Field label="Coleta"><Input aria-label="Data da coleta" type="date" value={form.collectedAt} onChange={(e) => setForm({ ...form, collectedAt: e.target.value })} /></Field>
           <Field label="Laboratório"><Input aria-label="Laboratório" value={form.labName} onChange={(e) => setForm({ ...form, labName: e.target.value })} /></Field>
-          <Field label="Analito"><Input aria-label="Analito" placeholder="ferritina" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
+          <Field label="Analito"><Input id="exam-analyte" aria-label="Analito" placeholder="ferritina" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
           <Field label="Valor"><Input aria-label="Valor" type="number" step="0.01" value={form.value} onChange={(e) => setForm({ ...form, value: e.target.value })} /></Field>
           <Field label="Unidade"><Input aria-label="Unidade" placeholder="ng/mL" value={form.unit} onChange={(e) => setForm({ ...form, unit: e.target.value })} /></Field>
           <Field label="Ref. mín."><Input aria-label="Referência mínima" type="number" step="0.01" value={form.referenceMin} onChange={(e) => setForm({ ...form, referenceMin: e.target.value })} /></Field>
@@ -319,7 +373,13 @@ function ExamsSection({ pid }: { pid: string }) {
         <div className="mt-4"><Button onClick={() => add.mutate()} disabled={add.isPending || !((form.name && form.value) || file)}>Registrar exame</Button></div>
       </div>
       {list.isPending ? <LoadingState rows={2} /> : list.isError ? <ErrorState description={describeApiError(list.error)} onRetry={() => void list.refetch()} /> : list.data.items.length === 0 ? (
-        <EmptyState title="Sem exames" description="Registre um exame para ver as faixas e alertas." />
+        <EmptyState
+          icon={FlaskConicalIcon}
+          title="Sem exames"
+          description="Registre um exame ou anexe um documento/foto para acompanhar as faixas de referência e os alertas críticos."
+          action={<Button size="sm" onClick={() => focusField("exam-analyte")}>Registrar primeiro exame</Button>}
+          className={emptyCard}
+        />
       ) : (
         list.data.items.map((exam) => (
           <article key={exam.id} className={card}>
@@ -388,7 +448,7 @@ function ExamsSection({ pid }: { pid: string }) {
 function PrescriptionsSection({ pid }: { pid: string }) {
   const invalidate = useInvalidate();
   const list = useQuery({
-    queryKey: [...KEY, "prescriptions", pid],
+    queryKey: clinicalKeys.prescriptions(pid),
     queryFn: ({ signal }) => unwrap(api.GET("/v1/clinical/patients/{patientContactId}/prescriptions", { params: { path: { patientContactId: pid } }, signal })),
   });
   const [form, setForm] = useState({ kind: "simple", name: "", dose: "", frequency: "", notes: "" });
@@ -428,14 +488,20 @@ function PrescriptionsSection({ pid }: { pid: string }) {
               {PRESCRIPTION_KINDS.map((k) => <option key={k.value} value={k.value}>{k.label}</option>)}
             </select>
           </Field>
-          <Field label="Item"><Input aria-label="Item da receita" placeholder="Ex.: Vitamina D" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
+          <Field label="Item"><Input id="rx-item" aria-label="Item da receita" placeholder="Ex.: Vitamina D" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
           <Field label="Dose"><Input aria-label="Dose" placeholder="2000 UI" value={form.dose} onChange={(e) => setForm({ ...form, dose: e.target.value })} /></Field>
           <Field label="Posologia"><Input aria-label="Posologia" placeholder="1x ao dia" value={form.frequency} onChange={(e) => setForm({ ...form, frequency: e.target.value })} /></Field>
         </div>
         <div className="mt-4"><Button onClick={() => add.mutate()} disabled={add.isPending || !form.name}>Criar receita</Button></div>
       </div>
       {list.isPending ? <LoadingState rows={2} /> : list.isError ? <ErrorState description={describeApiError(list.error)} onRetry={() => void list.refetch()} /> : list.data.items.length === 0 ? (
-        <EmptyState title="Sem receitas" description="Crie uma receita para este paciente." />
+        <EmptyState
+          icon={PillIcon}
+          title="Sem receitas"
+          description="Crie uma receita para este paciente; o motor de segurança confere alergias e interações antes da assinatura."
+          action={<Button size="sm" onClick={() => focusField("rx-item")}>Criar primeira receita</Button>}
+          className={emptyCard}
+        />
       ) : (
         list.data.items.map((rx) => {
           const severe = rx.safetyAlerts.some((a) => a.severity === "severe");
@@ -480,7 +546,7 @@ function PrescriptionsSection({ pid }: { pid: string }) {
 function AlertsSection() {
   const invalidate = useInvalidate();
   const list = useQuery({
-    queryKey: [...KEY, "alerts"],
+    queryKey: clinicalKeys.alerts,
     queryFn: ({ signal }) => unwrap(api.GET("/v1/clinical/check-in-alerts", { signal })),
   });
   const handle = useMutation({
@@ -493,7 +559,16 @@ function AlertsSection() {
   });
   if (list.isPending) return <LoadingState rows={2} />;
   if (list.isError) return <ErrorState description={describeApiError(list.error)} onRetry={() => void list.refetch()} />;
-  if (list.data.items.length === 0) return <EmptyState title="Sem alertas clínicos" description="Nenhum check-in semanal pede atenção médica agora." />;
+  if (list.data.items.length === 0) {
+    return (
+      <EmptyState
+        icon={HeartPulseIcon}
+        title="Sem alertas clínicos"
+        description="Nenhum check-in semanal pede atenção médica agora. Novos alertas aparecem aqui automaticamente."
+        className={emptyCard}
+      />
+    );
+  }
   return (
     <div className="space-y-3">
       {list.data.items.map((a) => (
@@ -515,7 +590,7 @@ function AlertsSection() {
 function ReportsSection({ pid }: { pid: string }) {
   const invalidate = useInvalidate();
   const list = useQuery({
-    queryKey: [...KEY, "reports", pid],
+    queryKey: clinicalKeys.reports(pid),
     queryFn: ({ signal }) => unwrap(api.GET("/v1/clinical/patients/{patientContactId}/reports", { params: { path: { patientContactId: pid } }, signal })),
   });
   const [form, setForm] = useState({ title: "", summary: "", focus90Days: "", publish: true });
@@ -540,7 +615,7 @@ function ReportsSection({ pid }: { pid: string }) {
         <h3 className="font-sans text-[15px] font-semibold">Relatório em linguagem acessível</h3>
         <p className="mt-1 text-xs text-muted-foreground">Publicar exige ao menos um prontuário validado. Rascunhos e notas privadas nunca aparecem no portal.</p>
         <div className="mt-3 space-y-3">
-          <Field label="Título"><Input aria-label="Título do relatório" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} /></Field>
+          <Field label="Título"><Input id="report-title" aria-label="Título do relatório" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} /></Field>
           <Field label="Resumo para o paciente"><Textarea aria-label="Resumo do relatório" rows={3} value={form.summary} onChange={(e) => setForm({ ...form, summary: e.target.value })} /></Field>
           <Field label="Foco dos próximos 90 dias"><Textarea aria-label="Foco dos próximos 90 dias" rows={2} value={form.focus90Days} onChange={(e) => setForm({ ...form, focus90Days: e.target.value })} /></Field>
           <label className="flex items-center gap-2 text-sm">
@@ -550,7 +625,15 @@ function ReportsSection({ pid }: { pid: string }) {
           <Button onClick={() => add.mutate()} disabled={add.isPending || !form.title || !form.summary}>Salvar relatório</Button>
         </div>
       </div>
-      {list.isPending ? <LoadingState rows={2} /> : list.isError ? <ErrorState description={describeApiError(list.error)} onRetry={() => void list.refetch()} /> : list.data.items.length === 0 ? null : (
+      {list.isPending ? <LoadingState rows={2} /> : list.isError ? <ErrorState description={describeApiError(list.error)} onRetry={() => void list.refetch()} /> : list.data.items.length === 0 ? (
+        <EmptyState
+          icon={FileTextIcon}
+          title="Sem relatórios"
+          description="Crie um relatório em linguagem acessível para o paciente. Publique no portal quando houver ao menos um prontuário validado."
+          action={<Button size="sm" onClick={() => focusField("report-title")}>Criar primeiro relatório</Button>}
+          className={emptyCard}
+        />
+      ) : (
         list.data.items.map((r) => (
           <article key={r.id} className={card}>
             <div className="flex items-center justify-between gap-2">
@@ -569,7 +652,7 @@ function ReportsSection({ pid }: { pid: string }) {
 function AiAnalysisSection({ pid }: { pid: string }) {
   const invalidate = useInvalidate();
   const list = useQuery({
-    queryKey: [...KEY, "ai", pid],
+    queryKey: clinicalKeys.ai(pid),
     queryFn: ({ signal }) => unwrap(api.GET("/v1/clinical/patients/{patientContactId}/ai-analyses", { params: { path: { patientContactId: pid } }, signal })),
   });
   const [focus, setFocus] = useState("");
@@ -593,14 +676,20 @@ function AiAnalysisSection({ pid }: { pid: string }) {
         <div className="mt-3 flex flex-wrap items-end gap-3">
           <div className="min-w-64 flex-1">
             <Field label="Foco da análise (opcional)">
-              <Input aria-label="Foco da análise" placeholder="Ex.: correlacionar sono, adesão e exames" value={focus} onChange={(e) => setFocus(e.target.value)} />
+              <Input id="ai-focus" aria-label="Foco da análise" placeholder="Ex.: correlacionar sono, adesão e exames" value={focus} onChange={(e) => setFocus(e.target.value)} />
             </Field>
           </div>
           <Button onClick={() => analyze.mutate()} disabled={analyze.isPending}>{analyze.isPending ? "Analisando…" : "Analisar com IA"}</Button>
         </div>
       </div>
       {list.isPending ? <LoadingState rows={2} /> : list.isError ? <ErrorState description={describeApiError(list.error)} onRetry={() => void list.refetch()} /> : list.data.items.length === 0 ? (
-        <EmptyState title="Nenhuma análise gerada ainda" description="Peça uma análise integrada para este paciente." />
+        <EmptyState
+          icon={SparklesIcon}
+          title="Nenhuma análise gerada ainda"
+          description="Peça uma análise integrada do mapa deste paciente: a IA sugere tendências, alertas e próximos passos para você validar."
+          action={<Button size="sm" onClick={() => focusField("ai-focus")}>Gerar primeira análise</Button>}
+          className={emptyCard}
+        />
       ) : (
         list.data.items.map((a) => (
           <article key={a.id} className={card}>
@@ -636,79 +725,191 @@ function AiAnalysisSection({ pid }: { pid: string }) {
   );
 }
 
-export function ClinicalPage() {
+function ClinicalContent() {
   const patients = useQuery({
-    queryKey: [...KEY, "patients"],
+    queryKey: clinicalKeys.patients,
     queryFn: ({ signal }) => unwrap(api.GET("/v1/clinical/patients", { signal })),
   });
-  const team = useQuery({ queryKey: [...KEY, "team"], queryFn: ({ signal }) => unwrap(api.GET("/v1/clinical/team", { signal })) });
+  const team = useQuery({ queryKey: clinicalKeys.team, queryFn: ({ signal }) => unwrap(api.GET("/v1/clinical/team", { signal })) });
   const [chosen, setChosen] = useState<string | null>(null);
-  const current = chosen ?? patients.data?.items[0]?.id ?? null;
+  const [search, setSearch] = useState("");
+  const [tab, setTab] = useState<ClinicalTab>("overview");
+  const items = patients.data?.items ?? [];
+  const current = chosen && items.some((p) => p.id === chosen) ? chosen : (items[0]?.id ?? null);
+  const selected = items.find((p) => p.id === current);
+  const term = search.trim().toLowerCase();
+  const filtered = term ? items.filter((p) => (p.name ?? "").toLowerCase().includes(term)) : items;
 
   return (
-    <PageGuard>
-      <div className="space-y-6">
-        <PageHeader title="Consultório" description="Prontuário, composição corporal, exames, receitas, relatórios e análise de IA do mapa integrado do paciente." />
-        {team.data?.items.length ? (
-          <section aria-label="Equipe clínica" className="flex flex-wrap items-center gap-2 rounded-2xl border bg-card px-4 py-3">
-            <span className="text-sm font-semibold">Equipe clínica</span>
-            {team.data.items.map((m) => (
-              <span key={m.id} className={pill}>
-                {m.name} · {SPECIALTY_LABELS[m.specialty] ?? m.specialty}
-                {m.clinicalDirector ? " · Direção clínica" : ""}
-              </span>
-            ))}
-          </section>
-        ) : null}
-        {patients.isPending ? (
-          <LoadingState rows={5} />
-        ) : patients.isError ? (
-          <ErrorState description={describeApiError(patients.error)} onRetry={() => void patients.refetch()} />
-        ) : patients.data.items.length === 0 ? (
-          <EmptyState title="Nenhum paciente" description="Pacientes aparecem aqui quando têm consulta ou prontuário com você." />
-        ) : (
-          <div className="grid gap-6 lg:grid-cols-[240px_1fr]">
-            <aside aria-label="Pacientes" className="space-y-1">
-              {patients.data.items.map((p) => (
+    <div className="space-y-6">
+      <PageHeader
+        title="Consultório"
+        description="Visão geral do paciente, prontuário, evolução, exames, receitas e análise de IA em um só lugar."
+      />
+      {team.data?.items.length ? (
+        <section aria-label="Equipe clínica" className="flex flex-wrap items-center gap-2 rounded-2xl border bg-card px-4 py-3">
+          <span className="flex items-center gap-2 text-sm font-semibold">
+            <UsersRoundIcon className="size-4 text-muted-foreground" aria-hidden />
+            Equipe clínica
+          </span>
+          {team.data.items.map((m) => (
+            <span key={m.id} className={pill}>
+              {m.name} · {SPECIALTY_LABELS[m.specialty] ?? m.specialty}
+              {m.clinicalDirector ? " · Direção clínica" : ""}
+            </span>
+          ))}
+        </section>
+      ) : null}
+      {patients.isPending ? (
+        <LoadingState rows={5} />
+      ) : patients.isError ? (
+        <ErrorState description={describeApiError(patients.error)} onRetry={() => void patients.refetch()} />
+      ) : items.length === 0 ? (
+        <EmptyState
+          icon={StethoscopeIcon}
+          title="Nenhum paciente no Consultório ainda"
+          description={
+            <>
+              Pacientes aparecem aqui depois que você cadastra a pessoa em <strong>Pacientes</strong> e agenda uma consulta em{" "}
+              <strong>Agenda</strong>. A partir daí este espaço reúne visão geral, prontuário, exames e evolução.
+            </>
+          }
+          action={
+            <div className="flex flex-wrap justify-center gap-2">
+              <Button asChild>
+                <Link href="/patients">
+                  <UserPlusIcon aria-hidden />
+                  Cadastrar paciente
+                </Link>
+              </Button>
+              <Button asChild variant="outline">
+                <Link href="/agenda">
+                  <CalendarPlusIcon aria-hidden />
+                  Abrir Agenda
+                </Link>
+              </Button>
+            </div>
+          }
+          className="rounded-2xl border-border bg-card px-6 py-16"
+        />
+      ) : (
+        <div className="grid items-start gap-6 lg:grid-cols-[280px_minmax(0,1fr)]">
+          <aside aria-label="Pacientes" className="rounded-2xl border bg-card p-3 shadow-xs lg:sticky lg:top-4">
+            <div className="flex items-center justify-between gap-2 px-1 pb-2">
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Pacientes</h2>
+              <span className={pill}>{items.length}</span>
+            </div>
+            <div className="relative">
+              <SearchIcon className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+              <Input
+                aria-label="Buscar paciente no Consultório"
+                placeholder="Buscar por nome…"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="h-9 pl-8 pr-8"
+              />
+              {search ? (
                 <button
-                  key={p.id}
                   type="button"
-                  aria-pressed={current === p.id}
-                  onClick={() => setChosen(p.id)}
-                  className={cn("w-full rounded-xl border px-3 py-2.5 text-left text-sm font-medium transition-colors", current === p.id ? "border-primary bg-sidebar-accent text-sidebar-accent-foreground" : "bg-card hover:bg-muted")}
+                  aria-label="Limpar busca"
+                  onClick={() => setSearch("")}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:text-foreground"
                 >
-                  {p.name ?? "Sem nome"}
+                  <XIcon className="size-3.5" aria-hidden />
                 </button>
-              ))}
-            </aside>
-            {current ? (
-              <div className="min-w-0">
-                <h2 className="mb-3 font-heading text-xl font-semibold">{patients.data.items.find((p) => p.id === current)?.name ?? "Paciente"}</h2>
-                <Tabs defaultValue="notes">
-                  <TabsList>
-                    <TabsTrigger value="notes">Prontuário SOAP</TabsTrigger>
-                    <TabsTrigger value="body">Composição corporal</TabsTrigger>
-                    <TabsTrigger value="exams">Exames</TabsTrigger>
-                    <TabsTrigger value="prescriptions">Receitas</TabsTrigger>
-                    <TabsTrigger value="alerts">Check-ins</TabsTrigger>
-                    <TabsTrigger value="reports">Relatórios</TabsTrigger>
-                    <TabsTrigger value="evolution">Evolução</TabsTrigger>
-                    <TabsTrigger value="ai">Análise IA</TabsTrigger>
-                  </TabsList>
-                  <TabsContent value="notes" className="pt-3"><NotesSection key={`n-${current}`} pid={current} /></TabsContent>
-                  <TabsContent value="body" className="pt-3"><BodySection key={`b-${current}`} pid={current} /></TabsContent>
-                  <TabsContent value="exams" className="pt-3"><ExamsSection key={`e-${current}`} pid={current} /></TabsContent>
-                  <TabsContent value="prescriptions" className="pt-3"><PrescriptionsSection key={`p-${current}`} pid={current} /></TabsContent>
-                  <TabsContent value="alerts" className="pt-3"><AlertsSection /></TabsContent>
-                  <TabsContent value="reports" className="pt-3"><ReportsSection key={`r-${current}`} pid={current} /></TabsContent>
-                  <TabsContent value="evolution" className="pt-3"><EvolutionSection key={`ev-${current}`} pid={current} /></TabsContent>
-                  <TabsContent value="ai" className="pt-3"><AiAnalysisSection key={`ai-${current}`} pid={current} /></TabsContent>
-                </Tabs>
+              ) : null}
+            </div>
+            {filtered.length === 0 ? (
+              <div className="mt-3 rounded-xl border border-dashed p-3 text-center text-xs text-muted-foreground">
+                <p>Nenhum paciente encontrado para “{search.trim()}”.</p>
+                <Button size="sm" variant="ghost" className="mt-1" onClick={() => setSearch("")}>
+                  Ver todos os pacientes
+                </Button>
               </div>
-            ) : null}
-          </div>
-        )}
-      </div>
+            ) : (
+              <div className="mt-2 max-h-[26rem] space-y-1 overflow-y-auto pr-1">
+                {filtered.map((p) => {
+                  const active = current === p.id;
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setChosen(p.id)}
+                      className={cn(
+                        "flex w-full items-center gap-2.5 rounded-xl border px-2.5 py-2 text-left text-sm font-medium transition-colors",
+                        active
+                          ? "border-primary/40 bg-primary/10 text-foreground shadow-xs ring-1 ring-primary/20"
+                          : "border-transparent bg-card hover:bg-muted/60",
+                      )}
+                    >
+                      <span
+                        aria-hidden
+                        className={cn(
+                          "flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold",
+                          active ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground",
+                        )}
+                      >
+                        {patientInitials(p.name)}
+                      </span>
+                      <span className="min-w-0 flex-1 truncate">{p.name ?? "Sem nome"}</span>
+                      <ChevronRightIcon className={cn("size-4 shrink-0", active ? "text-primary" : "text-muted-foreground/50")} aria-hidden />
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+            <div className="mt-3 border-t pt-3">
+              <Button asChild variant="outline" size="sm" className="w-full justify-center">
+                <Link href="/patients">
+                  <UserPlusIcon aria-hidden />
+                  Cadastrar paciente
+                </Link>
+              </Button>
+            </div>
+          </aside>
+          {selected && current ? (
+            <div className="min-w-0 space-y-4">
+              <PatientHero pid={current} name={selected.name ?? "Paciente"} onNavigate={setTab} />
+              <Tabs value={tab} onValueChange={(value) => setTab(value as ClinicalTab)}>
+                <TabsList className="flex h-auto w-full flex-wrap justify-start gap-1 rounded-2xl border bg-card p-1.5 shadow-xs group-data-horizontal/tabs:h-auto">
+                  {CLINICAL_TABS.map(({ value, label, icon: Icon }) => (
+                    <TabsTrigger
+                      key={value}
+                      value={value}
+                      className="h-9 flex-none rounded-xl px-3 data-active:bg-primary data-active:text-primary-foreground data-active:shadow-sm dark:data-active:bg-primary dark:data-active:text-primary-foreground"
+                    >
+                      <Icon className="size-4" aria-hidden />
+                      {label}
+                    </TabsTrigger>
+                  ))}
+                </TabsList>
+                <TabsContent value="overview" className="pt-1">
+                  <OverviewSection key={`ov-${current}`} pid={current} onNavigate={setTab} />
+                </TabsContent>
+                <TabsContent value="notes" className="pt-1"><NotesSection key={`n-${current}`} pid={current} /></TabsContent>
+                <TabsContent value="evolution" className="pt-1">
+                  <EvolutionSection key={`ev-${current}`} pid={current} onNavigate={setTab} />
+                </TabsContent>
+                <TabsContent value="exams" className="pt-1"><ExamsSection key={`e-${current}`} pid={current} /></TabsContent>
+                <TabsContent value="body" className="pt-1"><BodySection key={`b-${current}`} pid={current} /></TabsContent>
+                <TabsContent value="prescriptions" className="pt-1"><PrescriptionsSection key={`p-${current}`} pid={current} /></TabsContent>
+                <TabsContent value="alerts" className="pt-1"><AlertsSection /></TabsContent>
+                <TabsContent value="reports" className="pt-1"><ReportsSection key={`r-${current}`} pid={current} /></TabsContent>
+                <TabsContent value="ai" className="pt-1"><AiAnalysisSection key={`ai-${current}`} pid={current} /></TabsContent>
+              </Tabs>
+            </div>
+          ) : null}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function ClinicalPage() {
+  return (
+    <PageGuard>
+      <ClinicalContent />
     </PageGuard>
   );
 }

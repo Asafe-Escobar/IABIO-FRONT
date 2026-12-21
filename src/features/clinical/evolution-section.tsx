@@ -4,6 +4,8 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
 
+import { SparklesIcon, ActivityIcon, HistoryIcon } from "lucide-react";
+
 import { EmptyState, ErrorState, LoadingState } from "@/components/states/states";
 import { Button } from "@/components/ui/button";
 import { api, describeApiError, unwrap } from "@/lib/api";
@@ -11,6 +13,7 @@ import { actionErrorMessage } from "@/features/inbox/errors";
 import { formatListTime } from "@/features/inbox/format";
 import { cn } from "@/lib/utils";
 
+import { clinicalKeys, type ClinicalTab } from "./query-keys";
 import { useInvalidate } from "./use-invalidate";
 
 const card = "rounded-2xl border bg-card p-5";
@@ -43,7 +46,7 @@ const TYPE_DOT: Record<string, string> = {
 function EvolutionAiCard({ pid }: { pid: string }) {
   const invalidate = useInvalidate();
   const evolution = useQuery({
-    queryKey: ["clinical", "evolution", pid],
+    queryKey: clinicalKeys.evolution(pid),
     queryFn: ({ signal }) => unwrap(api.GET("/v1/clinical/patients/{patientContactId}/evolution", { params: { path: { patientContactId: pid } }, signal })),
   });
   const generate = useMutation({
@@ -72,7 +75,18 @@ function EvolutionAiCard({ pid }: { pid: string }) {
       ) : evolution.isError ? (
         <ErrorState description={describeApiError(evolution.error)} onRetry={() => void evolution.refetch()} />
       ) : !latest ? (
-        <p className="mt-3 text-sm text-muted-foreground">Nenhuma leitura de evolução ainda.</p>
+        <EmptyState
+          icon={SparklesIcon}
+          title="Nenhuma leitura de evolução ainda"
+          description="Gere uma leitura por IA para resumir tendências, alertas e próximos passos deste paciente."
+          action={
+            <Button size="sm" onClick={() => generate.mutate()} disabled={generate.isPending}>
+              <SparklesIcon aria-hidden />
+              {generate.isPending ? "Gerando…" : "Gerar primeira leitura com IA"}
+            </Button>
+          }
+          className="mt-4 rounded-2xl bg-muted/20"
+        />
       ) : (
         <article className="mt-4 rounded-xl border border-primary/30 bg-primary/5 p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -111,9 +125,9 @@ function EvolutionAiCard({ pid }: { pid: string }) {
   );
 }
 
-export function EvolutionSection({ pid }: { pid: string }) {
+export function EvolutionSection({ pid, onNavigate }: { pid: string; onNavigate?: (tab: ClinicalTab) => void }) {
   const timeline = useQuery({
-    queryKey: ["clinical", "timeline", pid],
+    queryKey: clinicalKeys.timeline(pid),
     queryFn: ({ signal }) => unwrap(api.GET("/v1/clinical/patients/{patientContactId}/timeline", { params: { path: { patientContactId: pid } }, signal })),
   });
   const [type, setType] = useState("all");
@@ -139,7 +153,23 @@ export function EvolutionSection({ pid }: { pid: string }) {
         ) : timeline.isError ? (
           <ErrorState description={describeApiError(timeline.error)} onRetry={() => void timeline.refetch()} />
         ) : items.length === 0 ? (
-          <EmptyState title="Sem eventos" description="Nada nesta categoria ainda." />
+          <EmptyState
+            icon={type === "all" ? HistoryIcon : ActivityIcon}
+            title="Sem eventos"
+            description={type === "all" ? "Ainda não há registros na jornada deste paciente. Eles aparecem aqui conforme consultas, exames e prontuários forem criados." : "Nada nesta categoria ainda."}
+            action={
+              type !== "all" ? (
+                <Button size="sm" variant="outline" onClick={() => setType("all")}>
+                  Ver todos os eventos
+                </Button>
+              ) : onNavigate ? (
+                <Button size="sm" variant="outline" onClick={() => onNavigate("notes")}>
+                  Escrever primeiro SOAP
+                </Button>
+              ) : undefined
+            }
+            className="mt-4 rounded-2xl bg-muted/20"
+          />
         ) : (
           <ol className="mt-4 space-y-0">
             {items.map((e) => (

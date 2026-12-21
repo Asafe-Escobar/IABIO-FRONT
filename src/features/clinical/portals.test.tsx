@@ -47,6 +47,9 @@ describe("doctor portal (clinical sector)", () => {
 
     expect(await screen.findByRole("heading", { name: "Consultório" })).toBeInTheDocument();
     expect(await screen.findByRole("button", { name: "Maria Souza" })).toHaveAttribute("aria-pressed", "true");
+    // the clinical workspace opens on the overview tab
+    expect(screen.getByRole("tab", { name: "Visão geral" })).toHaveAttribute("aria-selected", "true");
+    await user.click(screen.getByRole("tab", { name: "Prontuário SOAP" }));
     expect(await screen.findByText("Cansaço à tarde e sono ruim.")).toBeInTheDocument();
 
     // new SOAP draft → validate
@@ -91,6 +94,7 @@ describe("doctor portal (clinical sector)", () => {
     expect(await screen.findByText("Dr. Rafael Nutricionista · Nutricionista")).toBeInTheDocument();
     expect(screen.getByText("Enf. Carla Enfermeira · Enfermeiro(a)")).toBeInTheDocument();
     expect(screen.getByText(/Dra\. Helena Médica · Médico\(a\)/)).toBeInTheDocument();
+    await user.click(screen.getByRole("tab", { name: "Prontuário SOAP" }));
     expect(await screen.findByText("Recordatório alimentar: café da manhã leve, pouca proteína.")).toBeInTheDocument();
     await user.selectOptions(screen.getByLabelText("Filtrar por especialidade"), "nutritionist");
     expect(screen.getByText("Recordatório alimentar: café da manhã leve, pouca proteína.")).toBeInTheDocument();
@@ -104,6 +108,8 @@ describe("doctor portal (clinical sector)", () => {
     nav.pathname = "/clinical";
     renderWithProviders(<ClinicalPage />);
     const user = userEvent.setup();
+    await screen.findByRole("heading", { name: "Maria Souza", level: 2 });
+    await user.click(screen.getByRole("tab", { name: "Prontuário SOAP" }));
     await screen.findByText("Cansaço à tarde e sono ruim.");
     expect(screen.getByText("Dra. Helena Médica · Médico(a)")).toBeInTheDocument();
     await user.click(screen.getByRole("tab", { name: "Evolução" }));
@@ -118,7 +124,7 @@ describe("doctor portal (clinical sector)", () => {
     await user.selectOptions(screen.getByLabelText("Filtrar linha do tempo"), "all");
     expect((await screen.findAllByText("Prontuário SOAP (validado)")).length).toBeGreaterThan(0);
     await user.click(screen.getByRole("button", { name: "Gerar leitura de evolução agora" }));
-    expect(await screen.findByText(/Leitura de evolução gerada agora para Maria Souza/)).toBeInTheDocument();
+    expect((await screen.findAllByText(/Leitura de evolução gerada agora para Maria Souza/)).length).toBeGreaterThan(0);
     await user.click(screen.getByRole("tab", { name: "Análise IA" }));
     expect(await screen.findByText("Nenhuma análise gerada ainda")).toBeInTheDocument();
     await user.type(screen.getByLabelText("Foco da análise"), "Correlacionar sono e exames");
@@ -139,7 +145,7 @@ describe("doctor portal (clinical sector)", () => {
     renderWithProviders(<ClinicalPage />);
     const user = userEvent.setup();
 
-    await screen.findByText("Cansaço à tarde e sono ruim.");
+    await screen.findByRole("heading", { name: "Maria Souza", level: 2 });
     await user.click(screen.getByRole("tab", { name: "Exames" }));
     expect(await screen.findByRole("button", { name: "hemograma.pdf" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "hemograma.pdf" }));
@@ -173,6 +179,205 @@ describe("doctor portal (clinical sector)", () => {
     nav.pathname = "/clinical";
     renderWithProviders(<ClinicalPage />);
     expect(await screen.findByText("Acesso restrito")).toBeInTheDocument();
+  });
+});
+
+describe("clinical overview (default tab)", () => {
+  it("opens on the overview with patient header, alert badge and the six summary cards", async () => {
+    signIn("doctor");
+    nav.pathname = "/clinical";
+    renderWithProviders(<ClinicalPage />);
+
+    expect(await screen.findByRole("heading", { name: "Maria Souza", level: 2 })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Visão geral" })).toHaveAttribute("aria-selected", "true");
+    expect(await screen.findByText("1 alerta aberto")).toBeInTheDocument();
+    expect(screen.getByText("1 de check-in")).toBeInTheDocument();
+
+    const nextCard = screen.getByRole("heading", { name: "Próxima consulta" }).closest("section")!;
+    expect(await within(nextCard).findByText("Retorno")).toBeInTheDocument();
+    expect(within(nextCard).getByText(/Dra\. Helena Médica/)).toBeInTheDocument();
+
+    const bodyCard = screen.getByRole("heading", { name: "Composição corporal" }).closest("section")!;
+    expect(await within(bodyCard).findByText("72,5 kg")).toBeInTheDocument();
+    expect(within(bodyCard).getByText("25,8%")).toBeInTheDocument();
+    expect(within(bodyCard).getByText("53,9 kg")).toBeInTheDocument();
+    expect(within(bodyCard).getByText("−1,7 kg")).toBeInTheDocument();
+    expect(within(bodyCard).getByText("−1,3 p.p.")).toBeInTheDocument();
+    expect(within(bodyCard).getByText("+0,5 kg")).toBeInTheDocument();
+
+    const alertsCard = screen.getByRole("heading", { name: "Alertas de exames e check-ins" }).closest("section")!;
+    expect(await within(alertsCard).findByText(/Semana puxada, treinos falharam/)).toBeInTheDocument();
+    expect(within(alertsCard).getByText("Nenhum exame crítico.")).toBeInTheDocument();
+
+    const evolutionCard = screen.getByRole("heading", { name: "Evolução por IA" }).closest("section")!;
+    expect(await within(evolutionCard).findByText(/Evolução de Maria Souza: peso em queda/)).toBeInTheDocument();
+    expect(within(evolutionCard).getByText("Nível de atenção")).toBeInTheDocument();
+
+    const notesCard = screen.getByRole("heading", { name: "Prontuário" }).closest("section")!;
+    expect(await within(notesCard).findByText("notas validadas")).toBeInTheDocument();
+    expect(within(notesCard).getByText("rascunhos")).toBeInTheDocument();
+
+    const rxCard = screen.getByRole("heading", { name: "Receitas ativas" }).closest("section")!;
+    expect(await within(rxCard).findByText("Vitamina D")).toBeInTheDocument();
+    expect(within(rxCard).getByText("Assinada")).toBeInTheDocument();
+  });
+
+  it("shows critical exam alerts in the overview card and adds them to the open-alerts badge", async () => {
+    clinicalDb.exams[0]!.analytes[0]!.critical = true;
+    signIn("doctor");
+    nav.pathname = "/clinical";
+    renderWithProviders(<ClinicalPage />);
+
+    expect(await screen.findByText("2 alertas abertos")).toBeInTheDocument();
+    expect(screen.getByText("1 de exame crítico · 1 de check-in")).toBeInTheDocument();
+    const alertsCard = screen.getByRole("heading", { name: "Alertas de exames e check-ins" }).closest("section")!;
+    expect(await within(alertsCard).findByText("Ferritina")).toBeInTheDocument();
+    expect(within(alertsCard).getByText("32 ng/mL")).toBeInTheDocument();
+  });
+
+  it("lists the tabs in the new order and navigates from each card CTA to its tab", async () => {
+    signIn("doctor");
+    nav.pathname = "/clinical";
+    renderWithProviders(<ClinicalPage />);
+    const user = userEvent.setup();
+    await screen.findByRole("heading", { name: "Maria Souza", level: 2 });
+
+    expect(screen.getAllByRole("tab").map((tab) => tab.textContent?.trim())).toEqual([
+      "Visão geral",
+      "Prontuário SOAP",
+      "Evolução",
+      "Exames",
+      "Composição",
+      "Receitas",
+      "Check-ins",
+      "Relatórios",
+      "Análise IA",
+    ]);
+
+    await user.click(await screen.findByRole("button", { name: "Ver evolução" }));
+    expect(screen.getByRole("tab", { name: "Evolução" })).toHaveAttribute("aria-selected", "true");
+    expect(await screen.findByRole("heading", { name: "Leitura de evolução por IA" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("tab", { name: "Visão geral" }));
+    await user.click(await screen.findByRole("button", { name: "Abrir prontuário" }));
+    expect(await screen.findByRole("heading", { name: "Novo prontuário SOAP" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("tab", { name: "Visão geral" }));
+    await user.click(await screen.findByRole("button", { name: "Ver composição" }));
+    expect(await screen.findByRole("heading", { name: "Nova medida de composição corporal" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("tab", { name: "Visão geral" }));
+    await user.click(await screen.findByRole("button", { name: "Ver receitas" }));
+    expect(await screen.findByRole("heading", { name: "Nova receita" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("tab", { name: "Visão geral" }));
+    await user.click(await screen.findByRole("button", { name: "Ver exames" }));
+    expect(await screen.findByRole("heading", { name: "Novo exame / analito" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("tab", { name: "Visão geral" }));
+    await user.click(await screen.findByRole("button", { name: "Ver check-ins" }));
+    expect(await screen.findByText(/Semana puxada, treinos falharam/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("tab", { name: "Visão geral" }));
+    await user.click(await screen.findByRole("button", { name: "Ver linha do tempo" }));
+    expect(screen.getByRole("tab", { name: "Evolução" })).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("filters the patient list by name, switches patients and links to /patients", async () => {
+    signIn("doctor");
+    nav.pathname = "/clinical";
+    renderWithProviders(<ClinicalPage />);
+    const user = userEvent.setup();
+
+    expect(await screen.findByRole("heading", { name: "Maria Souza", level: 2 })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Cadastrar paciente" })).toHaveAttribute("href", "/patients");
+
+    const search = screen.getByLabelText("Buscar paciente no Consultório");
+    await user.type(search, "joão");
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Maria Souza" })).not.toBeInTheDocument());
+    const joao = screen.getByRole("button", { name: "João Lima" });
+    await user.click(joao);
+    expect(joao).toHaveAttribute("aria-pressed", "true");
+    expect(await screen.findByRole("heading", { name: "João Lima", level: 2 })).toBeInTheDocument();
+
+    // João has only a future appointment and a draft prescription: overview shows friendly empty states
+    const nextCard = screen.getByRole("heading", { name: "Próxima consulta" }).closest("section")!;
+    expect(await within(nextCard).findByText("1ª consulta")).toBeInTheDocument();
+    expect(await screen.findByText("Sem alertas abertos")).toBeInTheDocument();
+    expect(await screen.findByText("Nenhuma medida registrada")).toBeInTheDocument();
+    expect(await screen.findByText("Tudo em dia")).toBeInTheDocument();
+    expect(await screen.findByText("Nenhuma leitura de evolução ainda")).toBeInTheDocument();
+    expect(await screen.findByText("Nenhum prontuário registrado")).toBeInTheDocument();
+    expect(await screen.findByText("Nenhuma receita ativa")).toBeInTheDocument();
+    expect(screen.getByText("1 rascunho aguardando assinatura.")).toBeInTheDocument();
+
+    await user.clear(search);
+    await user.type(search, "inexistente");
+    expect(screen.getByText(/Nenhum paciente encontrado para/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Ver todos os pacientes" }));
+    expect(await screen.findByRole("button", { name: "Maria Souza" })).toBeInTheDocument();
+  });
+
+  it("shows a helpful empty state with links when there are no patients yet", async () => {
+    clinicalDb.patients = [];
+    signIn("doctor");
+    nav.pathname = "/clinical";
+    renderWithProviders(<ClinicalPage />);
+
+    expect(await screen.findByText("Nenhum paciente no Consultório ainda")).toBeInTheDocument();
+    expect(screen.getByText(/depois que você cadastra a pessoa em/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Cadastrar paciente" })).toHaveAttribute("href", "/patients");
+    expect(screen.getByRole("link", { name: "Abrir Agenda" })).toHaveAttribute("href", "/agenda");
+    expect(screen.queryByRole("tab", { name: "Visão geral" })).not.toBeInTheDocument();
+  });
+
+  it("shows attractive CTA empty states on the overview and in every clinical tab", async () => {
+    clinicalDb.patients = [{ id: "p-empty", name: "Paciente Novo" }];
+    clinicalDb.alerts = [];
+    signIn("doctor");
+    nav.pathname = "/clinical";
+    renderWithProviders(<ClinicalPage />);
+    const user = userEvent.setup();
+
+    expect(await screen.findByRole("heading", { name: "Paciente Novo", level: 2 })).toBeInTheDocument();
+    expect(await screen.findByText("Sem alertas abertos")).toBeInTheDocument();
+    expect(await screen.findByText("Nenhuma consulta agendada")).toBeInTheDocument();
+    expect(await screen.findByText("Tudo em dia")).toBeInTheDocument();
+    expect(await screen.findByText("Nenhuma leitura de evolução ainda")).toBeInTheDocument();
+    expect(await screen.findByText("Nenhum prontuário registrado")).toBeInTheDocument();
+    expect(await screen.findByText("Nenhuma receita ativa")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("tab", { name: "Prontuário SOAP" }));
+    expect(await screen.findByText("Sem prontuários")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Escrever primeiro SOAP" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("tab", { name: "Evolução" }));
+    expect((await screen.findAllByText("Nenhuma leitura de evolução ainda")).length).toBeGreaterThan(0);
+    expect(screen.getByRole("button", { name: "Gerar primeira leitura com IA" })).toBeInTheDocument();
+    expect(await screen.findByText("Sem eventos")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("tab", { name: "Exames" }));
+    expect(await screen.findByText("Sem exames")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Registrar primeiro exame" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("tab", { name: "Composição" }));
+    expect(await screen.findByText("Sem medidas")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Registrar primeira medida" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("tab", { name: "Receitas" }));
+    expect(await screen.findByText("Sem receitas")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Criar primeira receita" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("tab", { name: "Check-ins" }));
+    expect(await screen.findByText("Sem alertas clínicos")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("tab", { name: "Relatórios" }));
+    expect(await screen.findByText("Sem relatórios")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Criar primeiro relatório" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("tab", { name: "Análise IA" }));
+    expect(await screen.findByText("Nenhuma análise gerada ainda")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Gerar primeira análise" })).toBeInTheDocument();
   });
 });
 
