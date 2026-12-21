@@ -1,4 +1,4 @@
-import type { User } from "@/lib/api/types";
+import type { SessionUser, User } from "@/lib/api/types";
 
 export const MOCK_TENANT_ID = "6f1c2d1e-8a4b-4c3d-9e2f-1a2b3c4d5e6f";
 /** Password accepted by the mocked login for every mock user. */
@@ -13,6 +13,7 @@ export const mockUsers: User[] = [
     role: "admin",
     online: true,
     active: true,
+    mustChangePassword: false,
     lastLoginAt: "2026-12-18T12:00:00.000Z",
     createdAt: "2026-01-10T12:00:00.000Z",
   },
@@ -24,6 +25,7 @@ export const mockUsers: User[] = [
     role: "manager",
     online: true,
     active: true,
+    mustChangePassword: false,
     lastLoginAt: "2026-12-17T12:00:00.000Z",
     createdAt: "2026-02-10T12:00:00.000Z",
   },
@@ -35,6 +37,7 @@ export const mockUsers: User[] = [
     role: "agent",
     online: false,
     active: true,
+    mustChangePassword: false,
     lastLoginAt: null,
     createdAt: "2026-03-10T12:00:00.000Z",
   },
@@ -42,6 +45,16 @@ export const mockUsers: User[] = [
 
 function base64Url(value: string): string {
   return btoa(value).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+/** The API session shape (`GET /v1/auth/me`) for a mock institution user. */
+export function sessionUser(user: User, online = user.online): SessionUser {
+  return {
+    ...user,
+    online,
+    kind: "user",
+    activeTenant: { id: user.tenantId, name: "Empresa Demo", status: "active" },
+  };
 }
 
 /** Builds an unsigned JWT-shaped token with the same claims as the API (sub, tid, role, exp). */

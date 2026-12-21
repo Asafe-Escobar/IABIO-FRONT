@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, useCallback, useContext, useEffect, useMemo, useSyncExternalStore } from "react";
 
 import { api, onUnauthorized, unwrap } from "@/lib/api";
-import type { LoginRequest, User } from "@/lib/api/types";
+import type { LoginRequest, SessionUser, TenantSession } from "@/lib/api/types";
 
 import { getTokenExpiry } from "./jwt";
 import {
@@ -19,11 +19,19 @@ import type { LogoutReason } from "./session-storage";
 export type AuthState =
   | { status: "loading"; user: null; token: null }
   | { status: "unauthenticated"; user: null; token: null }
-  | { status: "authenticated"; user: User; token: string };
+  | { status: "authenticated"; user: SessionUser; token: string };
+
+/** Institution users get a session; the super admin always goes through TOTP first. */
+export type LoginOutcome =
+  | { status: "signed-in"; user: SessionUser }
+  | { status: "totp"; challengeToken: string; setup: { otpauthUrl: string; secret: string } | null };
 
 export interface AuthContextValue {
   state: AuthState;
-  login: (credentials: LoginRequest) => Promise<User>;
+  login: (credentials: LoginRequest) => Promise<LoginOutcome>;
+  verifyTotp: (challengeToken: string, code: string) => Promise<SessionUser>;
+  /** Replaces the token (enter/leave an institution) and starts from a clean cache. */
+  switchSession: (accessToken: string) => Promise<SessionUser>;
   logout: (reason?: LogoutReason) => void;
 }
 
@@ -33,6 +41,10 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 const MAX_TIMEOUT_MS = 2_147_483_647;
 
 export const ME_QUERY_KEY = ["auth", "me"] as const;
+
+function fetchSession(accessToken: string) {
+  return unwrap(api.GET("/v1/auth/me", { headers: { Authorization: `Bearer ${accessToken}` } }));
+}
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const queryClient = useQueryClient();
@@ -59,8 +71,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // Any authenticated request answered with 401 ends the session.
   useEffect(() => onUnauthorized(() => logout("expired")), [logout]);
 
-  // Role and status are re-read by the API on every request; refresh the cached user so the
-  // navigation reflects a role change. A 401 here is handled by the listener above.
+  // Role, status and mustChangePassword are re-read by the API on every request; keep the
+  // cached session in step (navigation, first-access redirect).
   const me = useQuery({
     queryKey: [...ME_QUERY_KEY, token],
     queryFn: () => unwrap(api.GET("/v1/auth/me")),
@@ -76,9 +88,29 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, [me.data, token]);
 
+  const switchSession = useCallback(
+    async (accessToken: string) => {
+      const user = await fetchSession(accessToken);
+      queryClient.clear();
+      startSession({ token: accessToken, user });
+      return user;
+    },
+    [queryClient],
+  );
+
   const login = useCallback(
-    async (credentials: LoginRequest) => {
+    async (credentials: LoginRequest): Promise<LoginOutcome> => {
       const result = await unwrap(api.POST("/v1/auth/login", { body: credentials }));
+      if ("accessToken" in result) return { status: "signed-in", user: await switchSession(result.accessToken) };
+      const setup = "totpSetupRequired" in result ? { otpauthUrl: result.otpauthUrl, secret: result.secret } : null;
+      return { status: "totp", challengeToken: result.challengeToken, setup };
+    },
+    [switchSession],
+  );
+
+  const verifyTotp = useCallback(
+    async (challengeToken: string, code: string) => {
+      const result = await unwrap(api.POST("/v1/auth/totp", { body: { challengeToken, code } }));
       queryClient.clear();
       startSession({ token: result.accessToken, user: result.user });
       return result.user;
@@ -92,7 +124,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return { status: "authenticated", user: session.user, token: session.token };
   }, [session]);
 
-  const value = useMemo(() => ({ state, login, logout }), [state, login, logout]);
+  const value = useMemo(
+    () => ({ state, login, verifyTotp, switchSession, logout }),
+    [state, login, verifyTotp, switchSession, logout],
+  );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
@@ -103,9 +138,16 @@ export function useAuth(): AuthContextValue {
   return context;
 }
 
-/** The signed-in user. Only call under the authenticated layout. */
-export function useCurrentUser(): User {
+/** True when the session acts inside an institution (has a tenant role). */
+export function isTenantSession(user: SessionUser): user is TenantSession {
+  return user.role !== null && user.tenantId !== null;
+}
+
+/** The signed-in user inside an institution. Only call under pages guarded by <PageGuard>. */
+export function useCurrentUser(): TenantSession {
   const { state } = useAuth();
-  if (state.status !== "authenticated") throw new Error("useCurrentUser requires an authenticated session");
+  if (state.status !== "authenticated" || !isTenantSession(state.user)) {
+    throw new Error("useCurrentUser requires a session inside an institution");
+  }
   return state.user;
 }

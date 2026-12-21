@@ -2,7 +2,7 @@
 
 import { MenuIcon } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
@@ -11,7 +11,8 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTr
 import { Skeleton } from "@/components/ui/skeleton";
 import { api, unwrap } from "@/lib/api";
 import { useAuth } from "@/lib/auth/auth-provider";
-import { HOME_PATH } from "@/lib/navigation";
+import { canAccessPath, homePathFor } from "@/lib/navigation";
+import { TenantSwitcher } from "@/features/platform/tenant-switcher";
 
 import { Brand } from "./brand";
 import { NumberStatus } from "./number-status";
@@ -39,16 +40,22 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const [mobileOpen, setMobileOpen] = useState(false);
 
+  const pathname = usePathname();
+  const user = state.status === "authenticated" ? state.user : null;
+  const inTenant = Boolean(user?.role);
+
   useEffect(() => {
     if (state.status === "unauthenticated") router.replace("/login");
-  }, [state.status, router]);
+    else if (user?.mustChangePassword) router.replace("/password");
+    // The super admin outside an institution has only /platform.
+    else if (user && !user.role && !canAccessPath(user, pathname)) router.replace(homePathFor(user));
+  }, [state.status, user, pathname, router]);
 
-  const user = state.status === "authenticated" ? state.user : null;
   // Inbox counter in the menu (open conversations).
   const inboxTotal = useQuery({
     queryKey: ["inbox", "conversations", "count"],
     queryFn: () => unwrap(api.GET("/v1/conversations", { params: { query: { limit: 1 } } })),
-    enabled: user !== null,
+    enabled: inTenant && !user?.mustChangePassword,
     select: (page) => page.total,
     refetchInterval: 60_000,
   }).data;
@@ -65,12 +72,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       <aside className="sticky top-0 hidden h-dvh w-56 shrink-0 flex-col overflow-y-auto border-r bg-sidebar lg:flex">
         <Link
-          href={HOME_PATH}
+          href={user ? homePathFor(user) : "/"}
           className="px-6 py-6 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
         >
           <Brand />
         </Link>
-        {user ? <SidebarNav role={user.role} badges={badges} /> : <NavSkeleton />}
+        {user ? <>
+            {user.kind === "platform_admin" ? <TenantSwitcher user={user} /> : null}
+            <SidebarNav user={user} badges={badges} />
+          </> : <NavSkeleton />}
         <div className="mt-auto space-y-3 p-3">
           {user ? (
             <div className="flex items-center justify-between gap-2">
@@ -78,7 +88,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <RealtimeIndicator compact />
             </div>
           ) : null}
-          <NumberStatus />
+          {inTenant ? <NumberStatus /> : null}
         </div>
       </aside>
 
@@ -98,11 +108,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <SheetDescription className="sr-only">Navegação do painel</SheetDescription>
               </SheetHeader>
               <div className="overflow-y-auto py-2">
-                {user ? <SidebarNav role={user.role} badges={badges} onNavigate={() => setMobileOpen(false)} /> : null}
+                {user ? <>
+                    {user.kind === "platform_admin" ? <TenantSwitcher user={user} /> : null}
+                    <SidebarNav user={user} badges={badges} onNavigate={() => setMobileOpen(false)} />
+                  </> : null}
               </div>
-              <div className="mt-auto p-3">
-                <NumberStatus />
-              </div>
+              {inTenant ? (
+                <div className="mt-auto p-3">
+                  <NumberStatus />
+                </div>
+              ) : null}
             </SheetContent>
           </Sheet>
           <Brand />

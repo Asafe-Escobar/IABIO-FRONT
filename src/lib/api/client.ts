@@ -19,7 +19,9 @@ export interface ApiClientOptions {
 }
 
 /** Paths whose 401 means "wrong credentials", not "session expired". */
-const PUBLIC_PATHS = new Set<string>(["/v1/auth/login"]);
+const PUBLIC_PATHS = new Set<string>(["/v1/auth/login", "/v1/auth/totp"]);
+/** A 401 here means "current password is wrong", not an expired session. */
+const NO_SIGN_OUT_PATHS = new Set<string>(["/v1/auth/password"]);
 
 export function createApiClient({ baseUrl, getToken, onUnauthorized, beforeFetch }: ApiClientOptions): ApiClient {
   const client = createClient<paths>({
@@ -34,13 +36,13 @@ export function createApiClient({ baseUrl, getToken, onUnauthorized, beforeFetch
   const auth: Middleware = {
     onRequest({ request, schemaPath }) {
       const token = getToken();
-      if (token && !PUBLIC_PATHS.has(schemaPath)) {
+      if (token && !PUBLIC_PATHS.has(schemaPath) && !request.headers.has("Authorization")) {
         request.headers.set("Authorization", `Bearer ${token}`);
       }
       return request;
     },
     onResponse({ request, response, schemaPath }) {
-      if (response.status !== 401 || PUBLIC_PATHS.has(schemaPath)) return response;
+      if (response.status !== 401 || PUBLIC_PATHS.has(schemaPath) || NO_SIGN_OUT_PATHS.has(schemaPath)) return response;
       // Ignore a late 401 for a request sent with an older token (e.g. the user signed in
       // again while it was in flight): it must not end the new session.
       const sentWith = request.headers.get("Authorization");

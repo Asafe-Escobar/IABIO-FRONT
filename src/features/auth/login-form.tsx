@@ -11,8 +11,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ApiError, describeApiError } from "@/lib/api/client";
-import type { User } from "@/lib/api/types";
-import { useAuth } from "@/lib/auth/auth-provider";
+import type { SessionUser } from "@/lib/api/types";
+import { useAuth, type LoginOutcome } from "@/lib/auth/auth-provider";
+
+import { TotpStep } from "./totp-step";
 
 export const loginSchema = z.object({
   email: z.string().trim().min(1, "Informe o e-mail.").pipe(z.email("Informe um e-mail válido.")),
@@ -23,13 +25,28 @@ export type LoginValues = z.infer<typeof loginSchema>;
 
 export function loginErrorMessage(error: unknown): string {
   if (error instanceof ApiError && error.status === 401) return "E-mail ou senha incorretos.";
+  if (error instanceof ApiError && error.code === "TENANT_SUSPENDED") {
+    return "Sua instituição está suspensa. Fale com o suporte da plataforma.";
+  }
   if (error instanceof ApiError && error.code === "RATE_LIMITED") {
     return "Muitas tentativas de login. Aguarde alguns minutos e tente de novo.";
   }
   return describeApiError(error);
 }
 
-export function LoginForm({ onSuccess }: { onSuccess?: (user: User) => void }) {
+export function LoginForm({ onSuccess }: { onSuccess?: (user: SessionUser) => void }) {
+  const [challenge, setChallenge] = useState<Extract<LoginOutcome, { status: "totp" }> | null>(null);
+  if (challenge) return <TotpStep challenge={challenge} onBack={() => setChallenge(null)} onSuccess={onSuccess} />;
+  return <PasswordStep onSuccess={onSuccess} onChallenge={setChallenge} />;
+}
+
+function PasswordStep({
+  onSuccess,
+  onChallenge,
+}: {
+  onSuccess?: (user: SessionUser) => void;
+  onChallenge: (challenge: Extract<LoginOutcome, { status: "totp" }>) => void;
+}) {
   const { login } = useAuth();
   const [formError, setFormError] = useState<string | null>(null);
   const {
@@ -44,8 +61,9 @@ export function LoginForm({ onSuccess }: { onSuccess?: (user: User) => void }) {
   const onSubmit = handleSubmit(async (values) => {
     setFormError(null);
     try {
-      const user = await login({ email: values.email.toLowerCase(), password: values.password });
-      onSuccess?.(user);
+      const outcome = await login({ email: values.email.toLowerCase(), password: values.password });
+      if (outcome.status === "totp") onChallenge(outcome);
+      else onSuccess?.(outcome.user);
     } catch (error) {
       setFormError(loginErrorMessage(error));
     }

@@ -3,23 +3,23 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-import type { UserRole } from "@/lib/api/types";
-import { findNavItem, navItemsFor } from "@/lib/navigation";
+import type { SessionUser } from "@/lib/api/types";
+import { findNavItem, navItemsForSession } from "@/lib/navigation";
 import { cn } from "@/lib/utils";
 
 interface SidebarNavProps {
-  role: UserRole;
+  user: SessionUser;
   onNavigate?: () => void;
   /** Small counters next to items, e.g. { "/inbox": 12 }. */
   badges?: Partial<Record<string, number>>;
 }
 
 
-export function SidebarNav({ role, onNavigate, badges }: SidebarNavProps) {
+export function SidebarNav({ user, onNavigate, badges }: SidebarNavProps) {
   const pathname = usePathname();
   const active = findNavItem(pathname);
-  const items = navItemsFor(role);
-  const sections = (["main", "secondary"] as const)
+  const items = navItemsForSession(user);
+  const sections = (["platform", "main", "secondary"] as const)
     .map((section) => ({ section, items: items.filter((item) => item.section === section) }))
     .filter((group) => group.items.length > 0);
 

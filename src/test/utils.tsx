@@ -5,7 +5,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import type { User } from "@/lib/api/types";
 import { AuthProvider } from "@/lib/auth/auth-provider";
 import { startSession } from "@/lib/auth/session-store";
-import { createMockToken, mockUsers } from "@/mocks/fixtures";
+import { createMockToken, mockUsers, sessionUser } from "@/mocks/fixtures";
 
 export function createTestQueryClient(): QueryClient {
   return new QueryClient({
@@ -39,6 +39,6 @@ export function getMockUser(role: User["role"]): User {
 export function signIn(role: User["role"] = "agent", expiresInSeconds = 12 * 60 * 60) {
   const user = getMockUser(role);
   const token = createMockToken(user, expiresInSeconds);
-  startSession({ token, user });
+  startSession({ token, user: sessionUser(user) });
   return { user, token };
 }

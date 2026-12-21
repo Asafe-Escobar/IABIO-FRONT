@@ -22,7 +22,8 @@ function parse(raw: string | null): StoredSession | null {
   if (!raw) return null;
   try {
     const value = JSON.parse(raw) as Partial<StoredSession>;
-    if (typeof value.token !== "string" || !value.user) return null;
+    // Sessions saved before the platform-admin contract (no `kind`) are dropped: sign in again.
+    if (typeof value.token !== "string" || !value.user?.kind) return null;
     // Parsed once per stored value; an expiry that happens later is handled by AuthProvider's timer.
     if (isTokenExpired(value.token)) return null;
     return { token: value.token, user: value.user };

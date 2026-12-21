@@ -4,6 +4,7 @@ import { HttpResponse, http } from "msw";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { api } from "@/lib/api";
+import { sessionUser } from "@/mocks/fixtures";
 import { server } from "@/mocks/node";
 import { createTestQueryClient, getMockUser, signIn } from "@/test/utils";
 
@@ -40,7 +41,7 @@ describe("AuthProvider", () => {
 
   it("refreshes the cached user from /v1/auth/me (role changes apply)", async () => {
     signIn("agent");
-    const promoted = { ...getMockUser("agent"), role: "manager" as const };
+    const promoted = { ...sessionUser(getMockUser("agent")), role: "manager" as const };
     server.use(http.get("http://api.test/v1/auth/me", () => HttpResponse.json(promoted)));
     const { result } = renderAuth();
     await waitFor(() => expect(result.current.state.user?.role).toBe("manager"));

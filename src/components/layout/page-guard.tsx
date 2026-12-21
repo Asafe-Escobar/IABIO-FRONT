@@ -4,7 +4,7 @@ import { usePathname } from "next/navigation";
 
 import { ForbiddenState, LoadingState } from "@/components/states/states";
 import { useAuth } from "@/lib/auth/auth-provider";
-import { canAccess } from "@/lib/navigation";
+import { canAccessPath } from "@/lib/navigation";
 
 /**
  * Wrap the content of every authenticated page with this. It renders nothing private until the
@@ -17,6 +17,7 @@ export function PageGuard({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
 
   if (state.status !== "authenticated") return <LoadingState label="Carregando o painel…" />;
-  if (!canAccess(state.user.role, pathname)) return <ForbiddenState />;
+  if (state.user.mustChangePassword) return <LoadingState label="Carregando o painel…" />;
+  if (!canAccessPath(state.user, pathname)) return <ForbiddenState />;
   return children;
 }
