@@ -1,0 +1,435 @@
+/**
+ * In-memory mock of the clinical CRM + PEP endpoints (dev:mock and tests), mirroring the API's
+ * sector rules: doctor endpoints require role doctor, patient endpoints role patient and only
+ * return the mock patient's own published/signed data, reception (admin/manager/agent) gets the
+ * commercial endpoints and the administrative check-in alerts only.
+ */
+import { HttpResponse, http } from "msw";
+
+import type { ErrorResponse, User } from "@/lib/api/types";
+
+interface Helpers {
+  url: (path: string) => string;
+  authenticate: (request: Request) => User | null;
+  errorBody: (code: ErrorResponse["error"]["code"], message: string) => ErrorResponse;
+}
+
+type Role = User["role"];
+const DOCTOR: Role[] = ["doctor"];
+const PATIENT: Role[] = ["patient"];
+const RECEPTION: Role[] = ["admin", "manager", "agent"];
+
+const iso = (daysAgo = 0) => new Date(Date.now() - daysAgo * 86_400_000).toISOString();
+const newId = () => crypto.randomUUID();
+const PATIENT_ONE = "p-0001";
+
+export interface ClinicalMockState {
+  patients: { id: string; name: string }[];
+  notes: {
+    id: string;
+    patientContactId: string;
+    doctorUserId: string;
+    subjective: string;
+    objective: string;
+    assessment: string;
+    plan: string;
+    icdCodes: string[];
+    privateNotes: string | null;
+    status: "draft" | "validated";
+    createdAt: string;
+    validatedAt: string | null;
+  }[];
+  measurements: {
+    id: string;
+    patientContactId: string;
+    measuredAt: string;
+    weightKg: number | null;
+    bodyFatPct: number | null;
+    leanMassKg: number | null;
+    skeletalMuscleKg: number | null;
+    visceralFat: number | null;
+    bmrKcal: number | null;
+    source: "manual" | "bioimpedance_ocr" | "dexa_ocr" | "wearable";
+  }[];
+  exams: {
+    id: string;
+    patientContactId: string;
+    collectedAt: string;
+    labName: string | null;
+    source: "manual" | "ocr_pdf" | "hl7_fhir" | "dicom" | "patient_upload";
+    status: "pending_review" | "reviewed";
+    analytes: { id: string; name: string; label: string | null; value: number; unit: string | null; status: string; critical: boolean }[];
+  }[];
+  prescriptions: {
+    id: string;
+    patientContactId: string;
+    doctorUserId: string;
+    kind: "simple" | "controlled" | "compounded" | "supplement";
+    items: { name: string; dose?: string | null; frequency?: string | null }[];
+    notes: string | null;
+    status: "draft" | "signed" | "cancelled";
+    safetyAlerts: { code: string; severity: "severe" | "moderate"; message: string; items: string[] }[];
+    overrideReason: string | null;
+    signedAt: string | null;
+    verificationCode: string | null;
+    createdAt: string;
+  }[];
+  alerts: {
+    id: string;
+    patientContactId: string;
+    contactName: string;
+    weekStart: string;
+    energy: number;
+    sleep: number;
+    stress: number;
+    recovery: number;
+    adherence: number;
+    notes: string | null;
+    handledAt: string | null;
+  }[];
+  reports: { id: string; patientContactId: string; doctorUserId: string; title: string; summary: string; focus90Days: string | null; status: "draft" | "published"; publishedAt: string | null; createdAt: string }[];
+  appointments: { id: string; contactId: string; contactName: string; doctorUserId: string | null; doctorName: string | null; type: "first_visit" | "return" | "bioimpedance" | "other"; specialty: string | null; scheduledAt: string; durationMinutes: number; status: string }[];
+  waitlist: { id: string; contactId: string; contactName: string; specialty: string | null; priority: number; status: string; createdAt: string }[];
+  anamnesis: { id: string; contactId: string; appointmentId: string | null; token: string; status: "pending" | "filled"; sentAt: string; filledAt: string | null }[];
+  consents: { kind: string; granted: boolean; grantedAt: string | null; revokedAt: string | null }[];
+  checkIns: { id: string; weekStart: string; energy: number; alertLevel: string; createdAt: string }[];
+  adminAlerts: { id: string; contactId: string; contactName: string; weekStart: string; notes: string | null; handledAt: string | null }[];
+}
+
+const DURATIONS = { first_visit: 90, return: 40, bioimpedance: 20, other: 30 } as const;
+
+function seed(): ClinicalMockState {
+  return {
+    patients: [
+      { id: PATIENT_ONE, name: "Maria Souza" },
+      { id: "p-0002", name: "João Lima" },
+      { id: "p-0003", name: "Ana Clara" },
+    ],
+    notes: [
+      { id: "n-1", patientContactId: PATIENT_ONE, doctorUserId: "3e0b4c5d-6f7a-4b8c-9d2e-3f4a5b6c7d8e", subjective: "Cansaço à tarde e sono ruim.", objective: "PA 120/80, peso 72,5 kg.", assessment: "Resistência insulínica inicial", plan: "Ajuste alimentar e caminhada 3x/semana", icdCodes: ["E88.8"], privateNotes: "Paciente ansiosa com exames.", status: "validated" as const, createdAt: iso(7), validatedAt: iso(7) },
+    ],
+    measurements: [
+      { id: "m-1", patientContactId: PATIENT_ONE, measuredAt: iso(30), weightKg: 74.2, bodyFatPct: 27.1, leanMassKg: 53.4, skeletalMuscleKg: 29.8, visceralFat: 8, bmrKcal: 1520, source: "bioimpedance_ocr" as const },
+      { id: "m-2", patientContactId: PATIENT_ONE, measuredAt: iso(2), weightKg: 72.5, bodyFatPct: 25.8, leanMassKg: 53.9, skeletalMuscleKg: 30.2, visceralFat: 7, bmrKcal: 1510, source: "bioimpedance_ocr" as const },
+    ],
+    exams: [
+      {
+        id: "e-1",
+        patientContactId: PATIENT_ONE,
+        collectedAt: iso(10),
+        labName: "Lab Central",
+        source: "ocr_pdf" as const,
+        status: "reviewed" as const,
+        analytes: [
+          { id: "a-1", name: "ferritina", label: "Ferritina", value: 32, unit: "ng/mL", status: "below_target", critical: false },
+          { id: "a-2", name: "vitamina_d", label: "Vitamina D", value: 48, unit: "ng/mL", status: "in_target", critical: false },
+        ],
+      },
+    ],
+    prescriptions: [
+      { id: "rx-1", patientContactId: PATIENT_ONE, doctorUserId: "3e0b4c5d-6f7a-4b8c-9d2e-3f4a5b6c7d8e", kind: "supplement" as const, items: [{ name: "Vitamina D", dose: "2000 UI", frequency: "1x ao dia pela manhã" }], notes: "Tomar com refeição.", status: "signed" as const, safetyAlerts: [], overrideReason: null, signedAt: iso(6), verificationCode: "qr-8f2c1a9e", createdAt: iso(6) },
+      { id: "rx-2", patientContactId: "p-0002", doctorUserId: "3e0b4c5d-6f7a-4b8c-9d2e-3f4a5b6c7d8e", kind: "simple" as const, items: [{ name: "Dipirona 500 mg", dose: "1 comprimido" }], notes: null, status: "draft" as const, safetyAlerts: [{ code: "allergy", severity: "severe" as const, message: "Alergia registrada a dipirona", items: ["Dipirona 500 mg"] }], overrideReason: null, signedAt: null, verificationCode: null, createdAt: iso(1) },
+    ],
+    alerts: [
+      { id: "al-1", patientContactId: PATIENT_ONE, contactName: "Maria Souza", weekStart: iso(3), energy: 2, sleep: 3, stress: 5, recovery: 2, adherence: 3, notes: "Semana puxada, treinos falharam.", handledAt: null },
+    ],
+    reports: [
+      { id: "rep-1", patientContactId: PATIENT_ONE, doctorUserId: "3e0b4c5d-6f7a-4b8c-9d2e-3f4a5b6c7d8e", title: "Seu plano dos próximos 90 dias", summary: "Sua energia melhorou com o ajuste de sono. Vamos manter a caminhada e reforçar o ferro.", focus90Days: "3 caminhadas por semana e jantar mais leve.", status: "published" as const, publishedAt: iso(5), createdAt: iso(5) },
+      { id: "rep-2", patientContactId: PATIENT_ONE, doctorUserId: "3e0b4c5d-6f7a-4b8c-9d2e-3f4a5b6c7d8e", title: "Rascunho interno", summary: "Ainda não publicado.", focus90Days: null, status: "draft" as const, publishedAt: null, createdAt: iso(1) },
+    ],
+    appointments: [
+      { id: "ap-1", contactId: PATIENT_ONE, contactName: "Maria Souza", doctorUserId: "3e0b4c5d-6f7a-4b8c-9d2e-3f4a5b6c7d8e", doctorName: "Dra. Helena Médica", type: "return" as const, specialty: "Nutrição esportiva", scheduledAt: iso(-4), durationMinutes: 40, status: "scheduled" },
+      { id: "ap-2", contactId: "p-0002", contactName: "João Lima", doctorUserId: "3e0b4c5d-6f7a-4b8c-9d2e-3f4a5b6c7d8e", doctorName: "Dra. Helena Médica", type: "first_visit" as const, specialty: "Nutrição esportiva", scheduledAt: iso(-1), durationMinutes: 90, status: "scheduled" },
+    ],
+    waitlist: [{ id: "w-1", contactId: "p-0003", contactName: "Ana Clara", specialty: "Bioimpedância", priority: 5, status: "waiting", createdAt: iso(2) }],
+    anamnesis: [],
+    consents: [
+      { kind: "data_processing", granted: true, grantedAt: iso(40), revokedAt: null },
+      { kind: "voice_ai", granted: false, grantedAt: null, revokedAt: iso(5) },
+      { kind: "sensitive_data", granted: true, grantedAt: iso(40), revokedAt: null },
+      { kind: "wearables", granted: false, grantedAt: null, revokedAt: null },
+    ],
+    checkIns: [],
+    adminAlerts: [{ id: "aa-1", contactId: "p-0002", contactName: "João Lima", weekStart: iso(2), notes: "Pediu para remarcar a consulta da semana que vem.", handledAt: null }],
+  };
+}
+
+export let clinicalDb: ClinicalMockState = seed();
+export function resetClinicalDb(): void {
+  clinicalDb = seed();
+}
+
+export function createClinicalHandlers({ url, authenticate, errorBody }: Helpers) {
+  const guard = (request: Request, roles: Role[]) => {
+    const user = authenticate(request);
+    if (!user) return { error: HttpResponse.json(errorBody("UNAUTHORIZED", "Token ausente, inválido ou expirado"), { status: 401 }) };
+    if (!roles.includes(user.role)) return { error: HttpResponse.json(errorBody("FORBIDDEN", "Perfil sem acesso a esta área do sistema"), { status: 403 }) };
+    return { user };
+  };
+  const notFound = () => HttpResponse.json(errorBody("NOT_FOUND", "Registro não encontrado"), { status: 404 });
+
+  return [
+    // ------------------------------------------------------------ doctor portal
+    http.get(url("/v1/clinical/patients"), ({ request }) => {
+      const g = guard(request, DOCTOR);
+      return g.error ?? HttpResponse.json({ items: clinicalDb.patients });
+    }),
+    http.get(url("/v1/clinical/patients/:pid/notes"), ({ request, params }) => {
+      const g = guard(request, DOCTOR);
+      return g.error ?? HttpResponse.json({ items: clinicalDb.notes.filter((n) => n.patientContactId === params.pid) });
+    }),
+    http.post(url("/v1/clinical/patients/:pid/notes"), async ({ request, params }) => {
+      const g = guard(request, DOCTOR);
+      if (g.error) return g.error;
+      const body = (await request.json()) as { subjective?: string; objective?: string; assessment?: string; plan?: string; icdCodes?: string[]; privateNotes?: string };
+      const invalid = (body.icdCodes ?? []).find((c) => !/^[A-Z][0-9]{2}(\.[0-9A-Z]{1,4})?$/i.test(c.trim()));
+      if (invalid) return HttpResponse.json(errorBody("UNPROCESSABLE", `Código CID inválido: ${invalid}`), { status: 422 });
+      const note = { id: newId(), patientContactId: String(params.pid), doctorUserId: g.user!.id, subjective: body.subjective ?? "", objective: body.objective ?? "", assessment: body.assessment ?? "", plan: body.plan ?? "", icdCodes: body.icdCodes ?? [], privateNotes: body.privateNotes?.trim() || null, status: "draft" as const, createdAt: new Date().toISOString(), validatedAt: null };
+      clinicalDb.notes.unshift(note);
+      return HttpResponse.json(note, { status: 201 });
+    }),
+    http.post(url("/v1/clinical/notes/:id/validate"), ({ request, params }) => {
+      const g = guard(request, DOCTOR);
+      if (g.error) return g.error;
+      const note = clinicalDb.notes.find((n) => n.id === params.id);
+      if (!note) return notFound();
+      if (note.status === "draft") {
+        note.status = "validated";
+        note.validatedAt = new Date().toISOString();
+      }
+      return HttpResponse.json(note);
+    }),
+    http.get(url("/v1/clinical/patients/:pid/measurements"), ({ request, params }) => {
+      const g = guard(request, DOCTOR);
+      return g.error ?? HttpResponse.json({ items: clinicalDb.measurements.filter((m) => m.patientContactId === params.pid) });
+    }),
+    http.post(url("/v1/clinical/patients/:pid/measurements"), async ({ request, params }) => {
+      const g = guard(request, DOCTOR);
+      if (g.error) return g.error;
+      const body = (await request.json()) as Record<string, number | string | undefined>;
+      const row = { id: newId(), patientContactId: String(params.pid), measuredAt: (body.measuredAt as string) ?? new Date().toISOString(), weightKg: (body.weightKg as number) ?? null, bodyFatPct: (body.bodyFatPct as number) ?? null, leanMassKg: (body.leanMassKg as number) ?? null, skeletalMuscleKg: (body.skeletalMuscleKg as number) ?? null, visceralFat: (body.visceralFat as number) ?? null, bmrKcal: (body.bmrKcal as number) ?? null, source: ((body.source as string) ?? "manual") as "manual" };
+      clinicalDb.measurements.unshift(row);
+      return HttpResponse.json(row, { status: 201 });
+    }),
+    http.get(url("/v1/clinical/patients/:pid/exams"), ({ request, params }) => {
+      const g = guard(request, DOCTOR);
+      return g.error ?? HttpResponse.json({ items: clinicalDb.exams.filter((e) => e.patientContactId === params.pid) });
+    }),
+    http.post(url("/v1/clinical/patients/:pid/exams"), async ({ request, params }) => {
+      const g = guard(request, DOCTOR);
+      if (g.error) return g.error;
+      const body = (await request.json()) as { collectedAt: string; labName?: string; analytes: { name: string; value: number; unit?: string }[] };
+      const analytes = body.analytes.map((a) => ({ id: newId(), name: a.name.toLowerCase(), label: a.name, value: a.value, unit: a.unit ?? null, status: a.value < 10 ? "below_reference" : "in_target", critical: a.value < 5 }));
+      const exam = { id: newId(), patientContactId: String(params.pid), collectedAt: body.collectedAt, labName: body.labName ?? null, source: "manual" as const, status: "reviewed" as const, analytes };
+      clinicalDb.exams.unshift(exam);
+      return HttpResponse.json(exam, { status: 201 });
+    }),
+    http.get(url("/v1/clinical/patients/:pid/exam-alerts"), ({ request, params }) => {
+      const g = guard(request, DOCTOR);
+      if (g.error) return g.error;
+      const items = clinicalDb.exams.filter((e) => e.patientContactId === params.pid).flatMap((e) => e.analytes.filter((a) => a.critical).map((a) => ({ examId: e.id, ...a })));
+      return HttpResponse.json({ items });
+    }),
+    http.get(url("/v1/clinical/patients/:pid/prescriptions"), ({ request, params }) => {
+      const g = guard(request, DOCTOR);
+      return g.error ?? HttpResponse.json({ items: clinicalDb.prescriptions.filter((p) => p.patientContactId === params.pid) });
+    }),
+    http.post(url("/v1/clinical/patients/:pid/prescriptions"), async ({ request, params }) => {
+      const g = guard(request, DOCTOR);
+      if (g.error) return g.error;
+      const body = (await request.json()) as { kind: "simple" | "controlled" | "compounded" | "supplement"; items: { name: string; dose?: string }[]; notes?: string };
+      const severe = body.items.some((i) => /dipirona/i.test(i.name));
+      const rx = { id: newId(), patientContactId: String(params.pid), doctorUserId: g.user!.id, kind: body.kind, items: body.items, notes: body.notes ?? null, status: "draft" as const, safetyAlerts: severe ? [{ code: "allergy", severity: "severe" as const, message: "Alergia registrada a dipirona", items: [body.items[0]?.name ?? ""] }] : [], overrideReason: null, signedAt: null, verificationCode: null, createdAt: new Date().toISOString() };
+      clinicalDb.prescriptions.unshift(rx);
+      return HttpResponse.json(rx, { status: 201 });
+    }),
+    http.post(url("/v1/clinical/prescriptions/:id/sign"), async ({ request, params }) => {
+      const g = guard(request, DOCTOR);
+      if (g.error) return g.error;
+      const rx = clinicalDb.prescriptions.find((p) => p.id === params.id);
+      if (!rx) return notFound();
+      if (rx.status === "signed") return HttpResponse.json(errorBody("CONFLICT", "Receita já assinada"), { status: 409 });
+      const body = (await request.json().catch(() => ({}))) as { overrideReason?: string };
+      if (rx.safetyAlerts.some((a) => a.severity === "severe") && !body.overrideReason?.trim()) {
+        return HttpResponse.json(errorBody("UNPROCESSABLE", "Receita com alerta grave de segurança: informe o motivo (overrideReason) para assinar mesmo assim"), { status: 422 });
+      }
+      rx.status = "signed";
+      rx.signedAt = new Date().toISOString();
+      rx.verificationCode = `qr-${newId().slice(0, 8)}`;
+      rx.overrideReason = body.overrideReason?.trim() || null;
+      return HttpResponse.json(rx);
+    }),
+    http.get(url("/v1/clinical/check-in-alerts"), ({ request }) => {
+      const g = guard(request, DOCTOR);
+      return g.error ?? HttpResponse.json({ items: clinicalDb.alerts.filter((a) => !a.handledAt) });
+    }),
+    http.post(url("/v1/clinical/check-in-alerts/:id/handle"), ({ request, params }) => {
+      const g = guard(request, DOCTOR);
+      if (g.error) return g.error;
+      const alert = clinicalDb.alerts.find((a) => a.id === params.id);
+      if (!alert) return notFound();
+      alert.handledAt = new Date().toISOString();
+      return HttpResponse.json({ id: alert.id });
+    }),
+    http.get(url("/v1/clinical/patients/:pid/reports"), ({ request, params }) => {
+      const g = guard(request, DOCTOR);
+      return g.error ?? HttpResponse.json({ items: clinicalDb.reports.filter((r) => r.patientContactId === params.pid) });
+    }),
+    http.post(url("/v1/clinical/patients/:pid/reports"), async ({ request, params }) => {
+      const g = guard(request, DOCTOR);
+      if (g.error) return g.error;
+      const body = (await request.json()) as { title: string; summary: string; focus90Days?: string; publish?: boolean };
+      if (body.publish && !clinicalDb.notes.some((n) => n.patientContactId === params.pid && n.status === "validated")) {
+        return HttpResponse.json(errorBody("UNPROCESSABLE", "Valide o prontuário (SOAP) antes de publicar o relatório para o paciente"), { status: 422 });
+      }
+      const report = { id: newId(), patientContactId: String(params.pid), doctorUserId: g.user!.id, title: body.title, summary: body.summary, focus90Days: body.focus90Days ?? null, status: body.publish ? ("published" as const) : ("draft" as const), publishedAt: body.publish ? new Date().toISOString() : null, createdAt: new Date().toISOString() };
+      clinicalDb.reports.unshift(report);
+      return HttpResponse.json(report, { status: 201 });
+    }),
+
+    // ------------------------------------------------------------ patient portal (own data only)
+    http.get(url("/v1/patient/reports"), ({ request }) => {
+      const g = guard(request, PATIENT);
+      return g.error ?? HttpResponse.json({ items: clinicalDb.reports.filter((r) => r.patientContactId === PATIENT_ONE && r.status === "published") });
+    }),
+    http.get(url("/v1/patient/prescriptions"), ({ request }) => {
+      const g = guard(request, PATIENT);
+      return g.error ?? HttpResponse.json({ items: clinicalDb.prescriptions.filter((p) => p.patientContactId === PATIENT_ONE && p.status === "signed") });
+    }),
+    http.get(url("/v1/patient/measurements"), ({ request }) => {
+      const g = guard(request, PATIENT);
+      return g.error ?? HttpResponse.json({ items: clinicalDb.measurements.filter((m) => m.patientContactId === PATIENT_ONE) });
+    }),
+    http.get(url("/v1/patient/appointments"), ({ request }) => {
+      const g = guard(request, PATIENT);
+      return g.error ?? HttpResponse.json({ items: clinicalDb.appointments.filter((a) => a.contactId === PATIENT_ONE) });
+    }),
+    http.get(url("/v1/patient/exams"), ({ request }) => {
+      const g = guard(request, PATIENT);
+      return g.error ?? HttpResponse.json({ items: clinicalDb.exams.filter((e) => e.patientContactId === PATIENT_ONE).map((e) => ({ id: e.id, collectedAt: e.collectedAt, labName: e.labName, source: e.source, status: e.status, createdAt: e.collectedAt })) });
+    }),
+    http.post(url("/v1/patient/exams"), async ({ request }) => {
+      const g = guard(request, PATIENT);
+      if (g.error) return g.error;
+      const body = (await request.json()) as { collectedAt?: string; labName?: string };
+      const row = { id: newId(), patientContactId: PATIENT_ONE, collectedAt: body.collectedAt ?? new Date().toISOString(), labName: body.labName ?? null, source: "patient_upload" as const, status: "pending_review" as const, analytes: [] };
+      clinicalDb.exams.unshift(row);
+      return HttpResponse.json({ id: row.id, collectedAt: row.collectedAt, labName: row.labName, source: row.source, status: row.status, createdAt: row.collectedAt }, { status: 201 });
+    }),
+    http.get(url("/v1/patient/check-ins"), ({ request }) => {
+      const g = guard(request, PATIENT);
+      return g.error ?? HttpResponse.json({ items: clinicalDb.checkIns });
+    }),
+    http.post(url("/v1/patient/check-ins"), async ({ request }) => {
+      const g = guard(request, PATIENT);
+      if (g.error) return g.error;
+      const body = (await request.json()) as { energy: number; sleep: number; stress: number; recovery: number; adherence: number; notes?: string };
+      const clinical = body.energy <= 2 || body.recovery <= 2 || body.adherence <= 2 || body.stress >= 5;
+      const admin = !clinical && /agendar|remarcar|reagendar|horario|horário|pagamento|pix/i.test(body.notes ?? "");
+      const alertLevel = clinical ? "clinical" : admin ? "administrative" : "none";
+      const escalatedTo = clinical ? "doctor" : admin ? "reception" : "none";
+      const row = { id: newId(), weekStart: new Date().toISOString(), energy: body.energy, alertLevel, createdAt: new Date().toISOString() };
+      clinicalDb.checkIns.unshift(row);
+      if (clinical) clinicalDb.alerts.unshift({ id: newId(), patientContactId: PATIENT_ONE, contactName: "Maria Souza", weekStart: row.weekStart, energy: body.energy, sleep: body.sleep, stress: body.stress, recovery: body.recovery, adherence: body.adherence, notes: body.notes ?? null, handledAt: null });
+      if (admin) clinicalDb.adminAlerts.unshift({ id: newId(), contactId: PATIENT_ONE, contactName: "Maria Souza", weekStart: row.weekStart, notes: body.notes ?? null, handledAt: null });
+      return HttpResponse.json({ id: row.id, weekStart: row.weekStart, alertLevel, escalatedTo }, { status: 201 });
+    }),
+    http.get(url("/v1/patient/consents"), ({ request }) => {
+      const g = guard(request, PATIENT);
+      return g.error ?? HttpResponse.json({ items: clinicalDb.consents });
+    }),
+    http.put(url("/v1/patient/consents/:kind"), async ({ request, params }) => {
+      const g = guard(request, PATIENT);
+      if (g.error) return g.error;
+      const body = (await request.json()) as { granted: boolean };
+      const row = clinicalDb.consents.find((c) => c.kind === params.kind) ?? { kind: String(params.kind), granted: false, grantedAt: null, revokedAt: null };
+      row.granted = body.granted;
+      if (body.granted) {
+        row.grantedAt = new Date().toISOString();
+        row.revokedAt = null;
+      } else row.revokedAt = new Date().toISOString();
+      if (!clinicalDb.consents.includes(row)) clinicalDb.consents.push(row);
+      return HttpResponse.json(row);
+    }),
+
+    // ------------------------------------------------------------ reception / management
+    http.get(url("/v1/contacts"), ({ request }) => {
+      const g = guard(request, RECEPTION);
+      return g.error ?? HttpResponse.json({ items: clinicalDb.patients.map((p, i) => ({ ...p, phoneE164: `+55119999900${i}`, email: null, tags: [], optedOut: false })), nextCursor: null });
+    }),
+    http.get(url("/v1/doctors"), ({ request }) => {
+      const g = guard(request, RECEPTION);
+      return g.error ?? HttpResponse.json({ items: [{ id: "3e0b4c5d-6f7a-4b8c-9d2e-3f4a5b6c7d8e", name: "Dra. Helena Médica", clinicalDirector: true }] });
+    }),
+    http.get(url("/v1/appointments"), ({ request }) => {
+      const g = guard(request, RECEPTION);
+      return g.error ?? HttpResponse.json({ items: [...clinicalDb.appointments].sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt)) });
+    }),
+    http.post(url("/v1/appointments"), async ({ request }) => {
+      const g = guard(request, RECEPTION);
+      if (g.error) return g.error;
+      const body = (await request.json()) as { contactId: string; doctorUserId?: string; type: keyof typeof DURATIONS; specialty?: string; scheduledAt: string };
+      const patient = clinicalDb.patients.find((p) => p.id === body.contactId);
+      if (!patient) return HttpResponse.json(errorBody("NOT_FOUND", "Contato não encontrado"), { status: 404 });
+      const row = { id: newId(), contactId: body.contactId, contactName: patient.name, doctorUserId: body.doctorUserId ?? null, doctorName: body.doctorUserId ? "Dra. Helena Médica" : null, type: body.type, specialty: body.specialty ?? null, scheduledAt: body.scheduledAt, durationMinutes: DURATIONS[body.type], status: "scheduled" };
+      clinicalDb.appointments.push(row);
+      return HttpResponse.json(row, { status: 201 });
+    }),
+    http.patch(url("/v1/appointments/:id"), async ({ request, params }) => {
+      const g = guard(request, RECEPTION);
+      if (g.error) return g.error;
+      const row = clinicalDb.appointments.find((a) => a.id === params.id);
+      if (!row) return notFound();
+      Object.assign(row, (await request.json()) as Record<string, unknown>);
+      return HttpResponse.json(row);
+    }),
+    http.get(url("/v1/waitlist"), ({ request }) => {
+      const g = guard(request, RECEPTION);
+      return g.error ?? HttpResponse.json({ items: clinicalDb.waitlist.filter((w) => w.status === "waiting") });
+    }),
+    http.post(url("/v1/waitlist"), async ({ request }) => {
+      const g = guard(request, RECEPTION);
+      if (g.error) return g.error;
+      const body = (await request.json()) as { contactId: string; specialty?: string; priority?: number };
+      const patient = clinicalDb.patients.find((p) => p.id === body.contactId);
+      if (!patient) return HttpResponse.json(errorBody("NOT_FOUND", "Contato não encontrado"), { status: 404 });
+      const row = { id: newId(), contactId: body.contactId, contactName: patient.name, specialty: body.specialty ?? null, priority: body.priority ?? 0, status: "waiting", createdAt: new Date().toISOString() };
+      clinicalDb.waitlist.push(row);
+      return HttpResponse.json(row, { status: 201 });
+    }),
+    http.patch(url("/v1/waitlist/:id"), async ({ request, params }) => {
+      const g = guard(request, RECEPTION);
+      if (g.error) return g.error;
+      const row = clinicalDb.waitlist.find((w) => w.id === params.id);
+      if (!row) return notFound();
+      Object.assign(row, (await request.json()) as Record<string, unknown>);
+      return HttpResponse.json(row);
+    }),
+    http.post(url("/v1/anamnesis"), async ({ request }) => {
+      const g = guard(request, RECEPTION);
+      if (g.error) return g.error;
+      const body = (await request.json()) as { contactId: string; appointmentId?: string };
+      const patient = clinicalDb.patients.find((p) => p.id === body.contactId);
+      if (!patient) return HttpResponse.json(errorBody("NOT_FOUND", "Contato não encontrado"), { status: 404 });
+      const row = { id: newId(), contactId: body.contactId, appointmentId: body.appointmentId ?? null, token: newId(), status: "pending" as const, sentAt: new Date().toISOString(), filledAt: null };
+      clinicalDb.anamnesis.unshift(row);
+      return HttpResponse.json({ ...row, path: `/anamnese/${row.token}` }, { status: 201 });
+    }),
+    http.get(url("/v1/anamnesis"), ({ request }) => {
+      const g = guard(request, RECEPTION);
+      return g.error ?? HttpResponse.json({ items: clinicalDb.anamnesis.map(({ id, contactId, appointmentId, status, sentAt, filledAt }) => ({ id, contactId, appointmentId, status, sentAt, filledAt })) });
+    }),
+    http.get(url("/v1/check-in-alerts"), ({ request }) => {
+      const g = guard(request, RECEPTION);
+      return g.error ?? HttpResponse.json({ items: clinicalDb.adminAlerts.filter((a) => !a.handledAt) });
+    }),
+    http.post(url("/v1/check-in-alerts/:id/handle"), ({ request, params }) => {
+      const g = guard(request, RECEPTION);
+      if (g.error) return g.error;
+      const row = clinicalDb.adminAlerts.find((a) => a.id === params.id);
+      if (!row) return notFound();
+      row.handledAt = new Date().toISOString();
+      return HttpResponse.json({ id: row.id });
+    }),
+  ];
+}

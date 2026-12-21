@@ -6,6 +6,7 @@ import type { paths } from "@/lib/api/schema";
 import { env } from "@/lib/env";
 
 import { createAgentHandlers } from "./agent-handlers";
+import { createClinicalHandlers } from "./clinical";
 import { mockDb, mockId, mockStats, openOpportunityOf } from "./db";
 import { MOCK_PASSWORD, createMockToken, mockUsers, sessionUser } from "./fixtures";
 
@@ -427,6 +428,7 @@ export function createHandlers(baseUrl: string = env.apiUrl) {
       return new HttpResponse(null, { status: 204 });
     }),
     ...createAgentHandlers({ url, authenticate, errorBody }),
+    ...createClinicalHandlers({ url, authenticate, errorBody }),
   ];
 }
 

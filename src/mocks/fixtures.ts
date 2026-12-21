@@ -41,6 +41,30 @@ export const mockUsers: User[] = [
     lastLoginAt: null,
     createdAt: "2026-03-10T12:00:00.000Z",
   },
+  {
+    id: "3e0b4c5d-6f7a-4b8c-9d2e-3f4a5b6c7d8e",
+    tenantId: MOCK_TENANT_ID,
+    name: "Dra. Helena Médica",
+    email: "medico@iabio.dev",
+    role: "doctor",
+    online: true,
+    active: true,
+    mustChangePassword: false,
+    lastLoginAt: "2026-12-18T12:00:00.000Z",
+    createdAt: "2026-04-10T12:00:00.000Z",
+  },
+  {
+    id: "4f1c5d6e-7a8b-4c9d-8e3f-4a5b6c7d8e9f",
+    tenantId: MOCK_TENANT_ID,
+    name: "Paulo Paciente",
+    email: "paciente@iabio.dev",
+    role: "patient",
+    online: false,
+    active: true,
+    mustChangePassword: false,
+    lastLoginAt: "2026-12-18T12:00:00.000Z",
+    createdAt: "2026-05-10T12:00:00.000Z",
+  },
 ];
 
 function base64Url(value: string): string {

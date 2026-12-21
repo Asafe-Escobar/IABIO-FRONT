@@ -6,16 +6,25 @@ const hrefs = (role: Parameters<typeof navItemsFor>[0]) => navItemsFor(role).map
 
 describe("navigation by role", () => {
   it("agents see the service screens only", () => {
-    expect(hrefs("agent")).toEqual(["/inbox", "/pipeline", "/leads"]);
+    expect(hrefs("agent")).toEqual(["/inbox", "/agenda", "/pipeline", "/leads"]);
   });
 
   it("managers also see agent, numbers, campaigns and reports, not users", () => {
-    expect(hrefs("manager")).toEqual(["/inbox", "/pipeline", "/leads", "/agent", "/numbers", "/campaigns", "/reports"]);
+    expect(hrefs("manager")).toEqual(["/inbox", "/agenda", "/pipeline", "/leads", "/agent", "/numbers", "/campaigns", "/reports"]);
   });
 
   it("admins also see users", () => {
     expect(hrefs("admin")).toContain("/users");
     expect(hrefs("admin")).toContain("/settings");
+  });
+
+  it("keeps clinical and patient sectors in their own portal", () => {
+    expect(hrefs("doctor")).toEqual(["/clinical"]);
+    expect(hrefs("patient")).toEqual(["/portal"]);
+    expect(canAccess("agent", "/clinical")).toBe(false);
+    expect(canAccess("doctor", "/inbox")).toBe(false);
+    expect(canAccess("doctor", "/clinical/paciente-1")).toBe(true);
+    expect(canAccess("patient", "/clinical")).toBe(false);
   });
 
   it("gates nested paths by their section", () => {

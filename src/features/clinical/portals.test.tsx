@@ -1,0 +1,159 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+
+import { AgendaPage } from "@/features/agenda/agenda-page";
+import { ClinicalPage } from "@/features/clinical/clinical-page";
+import { PatientPortalPage } from "@/features/patient/patient-page";
+import { clinicalDb } from "@/mocks/clinical";
+import { homePathFor, navItemsFor, ROLE_LABELS } from "@/lib/navigation";
+import { renderWithProviders, signIn } from "@/test/utils";
+
+const nav = vi.hoisted(() => ({ pathname: "/clinical" }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ replace: vi.fn(), push: vi.fn(), prefetch: vi.fn() }),
+  usePathname: () => nav.pathname,
+  useParams: () => ({}),
+}));
+
+describe("sector hierarchy (navigation)", () => {
+  it("gives each sector only its own portal", () => {
+    expect(navItemsFor("doctor").map((i) => i.href)).toEqual(["/clinical"]);
+    expect(navItemsFor("patient").map((i) => i.href)).toEqual(["/portal"]);
+    const reception = navItemsFor("agent").map((i) => i.href);
+    expect(reception).toContain("/inbox");
+    expect(reception).toContain("/agenda");
+    expect(reception).not.toContain("/clinical");
+    expect(reception).not.toContain("/portal");
+    expect(homePathFor({ kind: "user", id: "u", tenantId: "t", name: "n", email: "e", role: "doctor", online: true, active: true, mustChangePassword: false, lastLoginAt: null, createdAt: "", activeTenant: null })).toBe("/clinical");
+    expect(ROLE_LABELS.doctor).toBe("Médico");
+    expect(ROLE_LABELS.patient).toBe("Paciente");
+  });
+
+  it("blocks other sectors' pages in the UI guard", async () => {
+    signIn("agent");
+    nav.pathname = "/clinical";
+    renderWithProviders(<ClinicalPage />);
+    expect(await screen.findByText("Acesso restrito")).toBeInTheDocument();
+  });
+});
+
+describe("doctor portal (clinical sector)", () => {
+  it("saves and validates a SOAP note, handles a clinical check-in alert and signs with a CDS override", async () => {
+    signIn("doctor");
+    nav.pathname = "/clinical";
+    renderWithProviders(<ClinicalPage />);
+    const user = userEvent.setup();
+
+    expect(await screen.findByRole("heading", { name: "Consultório" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Maria Souza" })).toHaveAttribute("aria-pressed", "true");
+    expect(await screen.findByText("Cansaço à tarde e sono ruim.")).toBeInTheDocument();
+
+    // new SOAP draft → validate
+    await user.type(screen.getByLabelText("Subjetivo"), "Dores no joelho ao subir escada.");
+    await user.type(screen.getByLabelText("CID-10"), "M17");
+    await user.click(screen.getByRole("button", { name: "Salvar rascunho" }));
+    expect(await screen.findByText("Dores no joelho ao subir escada.")).toBeInTheDocument();
+    const validateButtons = await screen.findAllByRole("button", { name: "Validar prontuário" });
+    await user.click(validateButtons[0]!);
+    await waitFor(() => expect(screen.queryByText("Rascunho", { selector: "span" })).not.toBeInTheDocument());
+
+    // clinical check-in alert
+    await user.click(screen.getByRole("tab", { name: "Check-ins" }));
+    expect(await screen.findByText(/Semana puxada, treinos falharam/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Marcar como tratado" }));
+    expect(await screen.findByText("Sem alertas clínicos")).toBeInTheDocument();
+
+    // prescription with a severe CDS alert (dipirona) is blocked until justified
+    await user.click(screen.getByRole("button", { name: "João Lima" }));
+    await user.click(screen.getByRole("tab", { name: "Receitas" }));
+    expect(await screen.findByText(/Grave: Alergia registrada a dipirona/)).toBeInTheDocument();
+    const signButton = screen.getByRole("button", { name: "Assinar com justificativa" });
+    expect(signButton).toBeDisabled();
+    await user.type(screen.getByLabelText("Justificativa para assinar mesmo assim"), "Alergia registrada por engano");
+    await user.click(signButton);
+    expect(await screen.findByText("Assinada")).toBeInTheDocument();
+  });
+
+  it("exposes the clinical sector to doctors only", async () => {
+    signIn("patient");
+    nav.pathname = "/clinical";
+    renderWithProviders(<ClinicalPage />);
+    expect(await screen.findByText("Acesso restrito")).toBeInTheDocument();
+  });
+});
+
+describe("patient portal", () => {
+  it("shows only published reports and signed prescriptions, escalates check-in and toggles consent", async () => {
+    signIn("patient");
+    nav.pathname = "/portal";
+    renderWithProviders(<PatientPortalPage />);
+    const user = userEvent.setup();
+
+    expect(await screen.findByRole("heading", { name: "Meu portal" })).toBeInTheDocument();
+    expect(await screen.findByText("Seu plano dos próximos 90 dias")).toBeInTheDocument();
+    expect(screen.queryByText("Rascunho interno")).not.toBeInTheDocument();
+    expect(screen.getByText("Vitamina D")).toBeInTheDocument();
+    expect(screen.getByText("qr-8f2c1a9e")).toBeInTheDocument();
+
+    // clinical check-in escalates to the doctor
+    await user.selectOptions(screen.getByLabelText("Energia"), "1");
+    await user.selectOptions(screen.getByLabelText("Estresse"), "5");
+    await user.click(screen.getByRole("button", { name: "Enviar check-in" }));
+    expect(await screen.findByText(/já encaminhamos ao seu médico/)).toBeInTheDocument();
+    expect(clinicalDb.alerts).toHaveLength(2);
+
+    // administrative note goes to reception instead
+    await user.selectOptions(screen.getByLabelText("Energia"), "4");
+    await user.selectOptions(screen.getByLabelText("Estresse"), "2");
+    await user.type(screen.getByLabelText("Alguma observação? (opcional)"), "Preciso remarcar a consulta");
+    await user.click(screen.getByRole("button", { name: "Enviar check-in" }));
+    expect(await screen.findByText(/encaminhado à recepção/)).toBeInTheDocument();
+
+    // granular consent: voice/AI starts revoked and can be granted
+    const voice = screen.getByRole("switch", { name: "Gravação e uso da voz pela IA" });
+    expect(voice).not.toBeChecked();
+    await user.click(voice);
+    await waitFor(() => expect(screen.getByRole("switch", { name: "Gravação e uso da voz pela IA" })).toBeChecked());
+  });
+
+  it("does not let a patient open the reception agenda", async () => {
+    signIn("patient");
+    nav.pathname = "/agenda";
+    renderWithProviders(<AgendaPage />);
+    expect(await screen.findByText("Acesso restrito")).toBeInTheDocument();
+  });
+});
+
+describe("reception agenda", () => {
+  it("schedules with the default duration, sends the anamnesis link and resolves administrative alerts", async () => {
+    signIn("agent");
+    nav.pathname = "/agenda";
+    renderWithProviders(<AgendaPage />);
+    const user = userEvent.setup();
+
+    expect(await screen.findByRole("heading", { name: "Agenda" })).toBeInTheDocument();
+    expect(await screen.findByText("João Lima", { selector: "td" })).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "Prontuário SOAP" })).not.toBeInTheDocument();
+
+    const form = screen.getByRole("heading", { name: "Consultas" }).closest("section")!;
+    await user.selectOptions(within(form).getByLabelText("Paciente"), "p-0001");
+    await user.type(within(form).getByLabelText("Data e hora"), "2026-12-30T10:00");
+    await user.click(within(form).getByRole("button", { name: "Agendar" }));
+    expect(await within(form).findByText("90 min")).toBeInTheDocument();
+    expect(within(form).getAllByText("Maria Souza").length).toBeGreaterThanOrEqual(2);
+
+    // anamnesis link: status only, no answers
+    const anamnesis = screen.getByRole("heading", { name: "Anamnese pré-consulta" }).closest("section")!;
+    await user.selectOptions(within(anamnesis).getByLabelText("Paciente"), "p-0003");
+    await user.click(within(anamnesis).getByRole("button", { name: "Gerar link" }));
+    expect(await within(anamnesis).findByText(/^\/anamnese\//)).toBeInTheDocument();
+    expect(within(anamnesis).getByText("Pendente")).toBeInTheDocument();
+
+    // administrative alert only
+    const alerts = screen.getByRole("heading", { name: "Alertas administrativos dos check-ins" }).closest("section")!;
+    expect(await within(alerts).findByText(/Pediu para remarcar a consulta/)).toBeInTheDocument();
+    await user.click(within(alerts).getByRole("button", { name: "Resolver" }));
+    expect(await within(alerts).findByText("Nenhum alerta pendente.")).toBeInTheDocument();
+  });
+});

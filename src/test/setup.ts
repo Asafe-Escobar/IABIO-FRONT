@@ -3,6 +3,7 @@ import "@testing-library/jest-dom/vitest";
 import { cleanup } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll } from "vitest";
 
+import { resetClinicalDb } from "@/mocks/clinical";
 import { resetMockDb } from "@/mocks/db";
 import { server } from "@/mocks/node";
 
@@ -11,6 +12,7 @@ afterEach(() => {
   cleanup();
   server.resetHandlers();
   resetMockDb();
+  resetClinicalDb();
   window.localStorage.clear();
   window.sessionStorage.clear();
 });

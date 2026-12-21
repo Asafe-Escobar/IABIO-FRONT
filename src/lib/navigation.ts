@@ -2,12 +2,15 @@ import {
   BarChart3Icon,
   BotIcon,
   Building2Icon,
+  CalendarDaysIcon,
+  HeartPulseIcon,
   InboxIcon,
   KanbanSquareIcon,
   MegaphoneIcon,
   PhoneIcon,
   ScrollTextIcon,
   SettingsIcon,
+  StethoscopeIcon,
   UserCogIcon,
   UsersIcon,
   type LucideIcon,
@@ -23,15 +26,21 @@ export interface NavItem {
   section: "platform" | "main" | "secondary";
 }
 
-const ALL: readonly UserRole[] = ["admin", "manager", "agent"];
 const MANAGERS: readonly UserRole[] = ["admin", "manager"];
 const ADMINS: readonly UserRole[] = ["admin"];
+const RECEPTION: readonly UserRole[] = ["admin", "manager", "agent"];
+const DOCTORS: readonly UserRole[] = ["doctor"];
+const PATIENTS: readonly UserRole[] = ["patient"];
 
 /** Menu from docs/design (Inbox … Números WhatsApp | Campanhas, Relatórios) + admin-only Usuários. */
 export const NAV_ITEMS: readonly NavItem[] = [
-  { href: "/inbox", label: "Inbox", icon: InboxIcon, roles: ALL, section: "main" },
-  { href: "/pipeline", label: "Pipeline", icon: KanbanSquareIcon, roles: ALL, section: "main" },
-  { href: "/leads", label: "Leads", icon: UsersIcon, roles: ALL, section: "main" },
+  // Clinical CRM + PEP: each sector sees only its own portal (enforced by the API too).
+  { href: "/clinical", label: "Consultório", icon: StethoscopeIcon, roles: DOCTORS, section: "main" },
+  { href: "/portal", label: "Meu portal", icon: HeartPulseIcon, roles: PATIENTS, section: "main" },
+  { href: "/inbox", label: "Inbox", icon: InboxIcon, roles: RECEPTION, section: "main" },
+  { href: "/agenda", label: "Agenda", icon: CalendarDaysIcon, roles: RECEPTION, section: "main" },
+  { href: "/pipeline", label: "Pipeline", icon: KanbanSquareIcon, roles: RECEPTION, section: "main" },
+  { href: "/leads", label: "Leads", icon: UsersIcon, roles: RECEPTION, section: "main" },
   { href: "/agent", label: "Agente de IA", icon: BotIcon, roles: MANAGERS, section: "main" },
   { href: "/numbers", label: "Números WhatsApp", icon: PhoneIcon, roles: MANAGERS, section: "main" },
   { href: "/campaigns", label: "Campanhas", icon: MegaphoneIcon, roles: MANAGERS, section: "secondary" },
@@ -58,7 +67,10 @@ export function navItemsForSession(user: SessionUser): NavItem[] {
 }
 
 export function homePathFor(user: SessionUser): string {
-  return user.role ? HOME_PATH : PLATFORM_HOME_PATH;
+  if (!user.role) return PLATFORM_HOME_PATH;
+  if (user.role === "doctor") return "/clinical";
+  if (user.role === "patient") return "/portal";
+  return HOME_PATH;
 }
 
 /** /platform is the super admin's; every other page needs a tenant role allowed by the menu. */
@@ -89,4 +101,6 @@ export const ROLE_LABELS: Record<UserRole, string> = {
   admin: "Administrador",
   manager: "Gestor",
   agent: "Atendente",
+  doctor: "Médico",
+  patient: "Paciente",
 };
