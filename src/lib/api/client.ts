@@ -23,6 +23,17 @@ const PUBLIC_PATHS = new Set<string>(["/v1/auth/login", "/v1/auth/totp"]);
 /** A 401 here means "current password is wrong", not an expired session. */
 const NO_SIGN_OUT_PATHS = new Set<string>(["/v1/auth/password"]);
 
+/**
+ * Applies the same 401 rule as the API middleware to raw `fetch` calls (e.g. multipart uploads):
+ * ends the session only when the rejected request was sent with the current token (or no token).
+ */
+export function handleRawUnauthorized(sentAuthorization: string | null, getToken: () => string | null, onUnauthorized?: () => void): void {
+  const token = getToken();
+  if (sentAuthorization === null || token === null || sentAuthorization === `Bearer ${token}`) {
+    onUnauthorized?.();
+  }
+}
+
 export function createApiClient({ baseUrl, getToken, onUnauthorized, beforeFetch }: ApiClientOptions): ApiClient {
   const client = createClient<paths>({
     baseUrl: baseUrl.replace(/\/+$/, ""),
@@ -45,11 +56,7 @@ export function createApiClient({ baseUrl, getToken, onUnauthorized, beforeFetch
       if (response.status !== 401 || PUBLIC_PATHS.has(schemaPath) || NO_SIGN_OUT_PATHS.has(schemaPath)) return response;
       // Ignore a late 401 for a request sent with an older token (e.g. the user signed in
       // again while it was in flight): it must not end the new session.
-      const sentWith = request.headers.get("Authorization");
-      const token = getToken();
-      if (sentWith === null || token === null || sentWith === `Bearer ${token}`) {
-        onUnauthorized?.();
-      }
+      handleRawUnauthorized(request.headers.get("Authorization"), getToken, onUnauthorized);
       return response;
     },
   };

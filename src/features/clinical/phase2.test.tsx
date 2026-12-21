@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { ClinicalPage } from "@/features/clinical/clinical-page";
 import { PatientPortalPage } from "@/features/patient/patient-page";
+import { onUnauthorized } from "@/lib/api";
 import { clinicalDb } from "@/mocks/clinical";
 import { server } from "@/mocks/node";
 import { renderWithProviders, signIn } from "@/test/utils";
@@ -102,7 +103,7 @@ describe("exam AI vision extraction", () => {
     expect(clinicalDb.exams.find((e) => e.id === "e-1")!.analytes).toHaveLength(3);
   });
 
-  it("handles 422 (no extracted analytes) on apply with a friendly state", async () => {
+  it("disables Aplicar ao exame when the AI preview extracts zero analytes", async () => {
     clinicalDb.exams.unshift({
       id: "e-empty",
       patientContactId: "p-0001",
@@ -120,14 +121,40 @@ describe("exam AI vision extraction", () => {
 
     const preview = (await within(emptyCard()).findByText("Prévia da extração por IA")).closest("section")!;
     expect(within(preview).getByText("Nenhum analito reconhecido neste anexo.")).toBeInTheDocument();
-    await user.click(within(preview).getByRole("button", { name: "Aplicar ao exame" }));
-
-    expect(await within(emptyCard()).findByText("Não foi possível aplicar a extração ao exame")).toBeInTheDocument();
-    expect(within(emptyCard()).getByText("Nenhum analito extraído")).toBeInTheDocument();
-    expect(within(emptyCard()).queryByText("Prévia da extração por IA")).not.toBeInTheDocument();
+    expect(within(preview).getByRole("button", { name: "Aplicar ao exame" })).toBeDisabled();
+    expect(within(preview).getByRole("button", { name: "Descartar" })).toBeEnabled();
     const exam = clinicalDb.exams.find((e) => e.id === "e-empty")!;
     expect(exam.analytes).toHaveLength(0);
     expect(exam.status).toBe("pending_review");
+  });
+
+  it("handles 422 (no extracted analytes) on apply with a friendly state", async () => {
+    server.use(
+      http.post("http://api.test/v1/clinical/exams/:examId/ai-extract", async ({ request }) => {
+        const body = (await request.json().catch(() => ({}))) as { apply?: boolean };
+        if (body?.apply) {
+          return HttpResponse.json({ error: { code: "UNPROCESSABLE", message: "Nenhum analito extraído", requestId: "e-422" } }, { status: 422 });
+        }
+        return HttpResponse.json({
+          analytes: [{ name: "ferritina", label: "Ferritina", value: 45, unit: "ng/mL", referenceMin: 15, referenceMax: 150, targetMin: 50, targetMax: 200, confidence: 0.92 }],
+          notes: null,
+          attachmentId: "att-1",
+          applied: false,
+        });
+      }),
+    );
+    const user = await openClinical();
+    await user.click(screen.getByRole("tab", { name: "Exames" }));
+    await screen.findByRole("button", { name: "Ler com IA" });
+    await user.click(screen.getByRole("button", { name: "Ler com IA" }));
+    const preview = (await screen.findByText("Prévia da extração por IA")).closest("section")!;
+    const applyButton = within(preview).getByRole("button", { name: "Aplicar ao exame" });
+    expect(applyButton).toBeEnabled();
+    await user.click(applyButton);
+
+    expect(await screen.findByText("Não foi possível aplicar a extração ao exame")).toBeInTheDocument();
+    expect(screen.getByText("Nenhum analito extraído")).toBeInTheDocument();
+    expect(screen.queryByText("Prévia da extração por IA")).not.toBeInTheDocument();
   });
 
   it("shows friendly errors for 422 (no attachment) and 503 (AI unavailable)", async () => {
@@ -213,7 +240,7 @@ describe("SOAP voice scribe", () => {
     await user.click(screen.getByRole("tab", { name: "Prontuário SOAP" }));
     await screen.findByText("Cansaço à tarde e sono ruim.");
 
-    await user.click(screen.getByRole("button", { name: "Gravar áudio" }));
+    await user.click(await screen.findByRole("button", { name: "Gravar áudio" }));
     expect(await screen.findByText(/Gravando…/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Parar gravação" }));
     expect(await screen.findByText(/Paciente relata dor de cabeça há dois dias/)).toBeInTheDocument();
@@ -221,6 +248,48 @@ describe("SOAP voice scribe", () => {
 
     vi.unstubAllGlobals();
     delete (navigator as unknown as { mediaDevices?: unknown }).mediaDevices;
+  });
+
+  it("stops the microphone tracks when recorder startup fails", async () => {
+    const fakeTrack = { stop: vi.fn() };
+    const fakeStream = { getTracks: () => [fakeTrack] };
+    Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { getUserMedia: vi.fn(async () => fakeStream) } });
+    class BrokenMediaRecorder {
+      start() {
+        throw new Error("recorder start failed");
+      }
+    }
+    vi.stubGlobal("MediaRecorder", BrokenMediaRecorder);
+    const user = await openClinical();
+    await user.click(screen.getByRole("tab", { name: "Prontuário SOAP" }));
+    await screen.findByText("Cansaço à tarde e sono ruim.");
+
+    await user.click(await screen.findByRole("button", { name: "Gravar áudio" }));
+    expect(await screen.findByText(/Não foi possível acessar o microfone/)).toBeInTheDocument();
+    expect(fakeTrack.stop).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(/Gravando…/)).not.toBeInTheDocument();
+
+    vi.unstubAllGlobals();
+    delete (navigator as unknown as { mediaDevices?: unknown }).mediaDevices;
+  });
+
+  it("ends the session (notifies unauthorized listeners) when transcribe returns 401", async () => {
+    const unauthorized = vi.fn();
+    const unsubscribe = onUnauthorized(unauthorized);
+    server.use(
+      http.post("http://api.test/v1/clinical/patients/:pid/transcribe", () =>
+        HttpResponse.json({ error: { code: "UNAUTHORIZED", message: "Token expirado", requestId: "t-401" } }, { status: 401 }),
+      ),
+    );
+    try {
+      const user = await openClinical();
+      await user.click(screen.getByRole("tab", { name: "Prontuário SOAP" }));
+      await screen.findByText("Cansaço à tarde e sono ruim.");
+      await user.upload(screen.getByLabelText("Anexar arquivo de áudio"), new File(["RIFFfake-wav"], "ditado.wav", { type: "audio/wav" }));
+      await waitFor(() => expect(unauthorized).toHaveBeenCalledTimes(1));
+    } finally {
+      unsubscribe();
+    }
   });
 
   it("shows a friendly error for unsupported audio and provider failure (503)", async () => {

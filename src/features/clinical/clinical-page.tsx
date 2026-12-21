@@ -625,7 +625,7 @@ function ExamsSection({ pid }: { pid: string }) {
                   <Button
                     size="sm"
                     onClick={() => extract.mutate({ examId: exam.id, attachmentId: extraction.data.attachmentId, apply: true })}
-                    disabled={extract.isPending}
+                    disabled={extract.isPending || extraction.data.analytes.length === 0}
                   >
                     {extract.isPending ? "Aplicando…" : "Aplicar ao exame"}
                   </Button>

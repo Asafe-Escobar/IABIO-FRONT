@@ -2,7 +2,7 @@
 
 import { useMutation } from "@tanstack/react-query";
 import { MicIcon, SquareIcon, UploadIcon } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 
 import { ErrorState, LoadingState } from "@/components/states/states";
@@ -11,6 +11,12 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
 import { AUDIO_ACCEPT, transcribeAudioFile } from "./audio-transcribe";
+
+function mediaRecorderSupported(): boolean {
+  return typeof window !== "undefined" && typeof window.MediaRecorder !== "undefined" && typeof navigator !== "undefined" && Boolean(navigator.mediaDevices?.getUserMedia);
+}
+
+const subscribeNoop = () => () => undefined;
 
 function audioExtension(mimeType: string): string {
   const mime = mimeType.toLowerCase();
@@ -27,9 +33,8 @@ function audioExtension(mimeType: string): string {
  * It never saves the note automatically.
  */
 export function VoiceScribe({ pid, onUseText }: { pid: string; onUseText: (text: string) => void }) {
-  const [canRecord] = useState(
-    () => typeof window !== "undefined" && typeof window.MediaRecorder !== "undefined" && typeof navigator !== "undefined" && Boolean(navigator.mediaDevices?.getUserMedia),
-  );
+  // Detected after hydration (server snapshot is always false) to avoid SSR/client mismatch.
+  const canRecord = useSyncExternalStore(subscribeNoop, mediaRecorderSupported, () => false);
   const [recording, setRecording] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [transcript, setTranscript] = useState<string | null>(null);
@@ -72,15 +77,16 @@ export function VoiceScribe({ pid, onUseText }: { pid: string; onUseText: (text:
   const startRecording = async () => {
     setError(null);
     setTranscript(null);
+    let stream: MediaStream | null = null;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       const recorder = new MediaRecorder(stream);
       chunksRef.current = [];
       recorder.ondataavailable = (event) => {
         if (event.data && event.data.size > 0) chunksRef.current.push(event.data);
       };
       recorder.onstop = () => {
-        stream.getTracks().forEach((track) => track.stop());
+        stream?.getTracks().forEach((track) => track.stop());
         streamRef.current = null;
         recorderRef.current = null;
         setRecording(false);
@@ -94,6 +100,10 @@ export function VoiceScribe({ pid, onUseText }: { pid: string; onUseText: (text:
       recorder.start();
       setRecording(true);
     } catch {
+      // Never leave the microphone active when recorder setup/start fails.
+      stream?.getTracks().forEach((track) => track.stop());
+      if (streamRef.current === stream) streamRef.current = null;
+      recorderRef.current = null;
       setRecording(false);
       setError("Não foi possível acessar o microfone. Verifique a permissão ou anexe um arquivo de áudio.");
     }

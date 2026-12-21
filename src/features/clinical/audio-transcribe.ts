@@ -1,5 +1,6 @@
 "use client";
 
+import { reportUnauthorized } from "@/lib/api";
 import { env } from "@/lib/env";
 import { getSessionSnapshot } from "@/lib/auth/session-store";
 import { getMockReady } from "@/mocks/ready";
@@ -38,6 +39,7 @@ export function validateAudioFile(file: File): void {
 export async function transcribeAudioFile(patientContactId: string, file: File): Promise<string> {
   validateAudioFile(file);
   const token = getSessionSnapshot()?.token;
+  const authorization = token ? `Bearer ${token}` : null;
   if (env.apiMocking) await getMockReady();
 
   // Build multipart bytes directly: works in browsers and avoids jsdom Blob/FormData limits.
@@ -59,13 +61,17 @@ export async function transcribeAudioFile(patientContactId: string, file: File):
     res = await fetch(`${env.apiUrl}/v1/clinical/patients/${encodeURIComponent(patientContactId)}/transcribe`, {
       method: "POST",
       headers: {
-        ...(token ? { authorization: `Bearer ${token}` } : {}),
+        ...(authorization ? { authorization } : {}),
         "content-type": `multipart/form-data; boundary=${boundary}`,
       },
       body,
     });
   } catch {
     throw new Error("Não foi possível conectar à API. Verifique sua conexão e tente de novo.");
+  }
+  if (res.status === 401) {
+    // Same session-expiry behavior as the typed API client middleware.
+    reportUnauthorized(authorization);
   }
   if (!res.ok) {
     const errorBody = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
