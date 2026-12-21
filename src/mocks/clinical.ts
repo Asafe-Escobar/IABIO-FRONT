@@ -38,6 +38,23 @@ export interface ClinicalMockState {
     status: "draft" | "validated";
     createdAt: string;
     validatedAt: string | null;
+    authorName?: string | null;
+    authorSpecialty?: "physician" | "nutritionist" | "nurse";
+  }[];
+  aiAnalyses: {
+    id: string;
+    patientContactId: string;
+    requestedBy: string;
+    requestedSpecialty: "physician" | "nutritionist" | "nurse" | null;
+    focus: string | null;
+    promptVersion: string;
+    model: string;
+    analysis: { summary: string; trends: string[]; alerts: { level: "info" | "warning" | "critical"; text: string }[]; suggestedQuestions: string[]; nextSteps: string[] };
+    tokensIn: number;
+    tokensOut: number;
+    latencyMs: number;
+    createdAt: string;
+    updatedAt: string;
   }[];
   measurements: {
     id: string;
@@ -106,8 +123,9 @@ function seed(): ClinicalMockState {
       { id: "p-0003", name: "Ana Clara" },
     ],
     notes: [
-      { id: "n-1", patientContactId: PATIENT_ONE, doctorUserId: "3e0b4c5d-6f7a-4b8c-9d2e-3f4a5b6c7d8e", subjective: "Cansaço à tarde e sono ruim.", objective: "PA 120/80, peso 72,5 kg.", assessment: "Resistência insulínica inicial", plan: "Ajuste alimentar e caminhada 3x/semana", icdCodes: ["E88.8"], privateNotes: "Paciente ansiosa com exames.", status: "validated" as const, createdAt: iso(7), validatedAt: iso(7) },
+      { id: "n-1", patientContactId: PATIENT_ONE, doctorUserId: "3e0b4c5d-6f7a-4b8c-9d2e-3f4a5b6c7d8e", subjective: "Cansaço à tarde e sono ruim.", objective: "PA 120/80, peso 72,5 kg.", assessment: "Resistência insulínica inicial", plan: "Ajuste alimentar e caminhada 3x/semana", icdCodes: ["E88.8"], privateNotes: "Paciente ansiosa com exames.", status: "validated" as const, createdAt: iso(7), validatedAt: iso(7), authorName: "Dra. Helena Médica", authorSpecialty: "physician" as const },
     ],
+    aiAnalyses: [],
     measurements: [
       { id: "m-1", patientContactId: PATIENT_ONE, measuredAt: iso(30), weightKg: 74.2, bodyFatPct: 27.1, leanMassKg: 53.4, skeletalMuscleKg: 29.8, visceralFat: 8, bmrKcal: 1520, source: "bioimpedance_ocr" as const },
       { id: "m-2", patientContactId: PATIENT_ONE, measuredAt: iso(2), weightKg: 72.5, bodyFatPct: 25.8, leanMassKg: 53.9, skeletalMuscleKg: 30.2, visceralFat: 7, bmrKcal: 1510, source: "bioimpedance_ocr" as const },
@@ -159,6 +177,12 @@ export function resetClinicalDb(): void {
   clinicalDb = seed();
 }
 
+const DOCTORS = [
+  { id: "3e0b4c5d-6f7a-4b8c-9d2e-3f4a5b6c7d8e", name: "Dra. Helena Médica", clinicalDirector: true, specialty: "physician" },
+  { id: "5a2d4c6e-8b9f-4d1a-9e3b-6c7d8e9f0a1b", name: "Dr. Rafael Nutricionista", clinicalDirector: false, specialty: "nutritionist" },
+  { id: "6b3e5d7f-9c0a-4e2b-8f4c-7d8e9f0a1b2c", name: "Enf. Carla Enfermeira", clinicalDirector: false, specialty: "nurse" },
+];
+
 export function createClinicalHandlers({ url, authenticate, errorBody }: Helpers) {
   const guard = (request: Request, roles: Role[]) => {
     const user = authenticate(request);
@@ -184,7 +208,7 @@ export function createClinicalHandlers({ url, authenticate, errorBody }: Helpers
       const body = (await request.json()) as { subjective?: string; objective?: string; assessment?: string; plan?: string; icdCodes?: string[]; privateNotes?: string };
       const invalid = (body.icdCodes ?? []).find((c) => !/^[A-Z][0-9]{2}(\.[0-9A-Z]{1,4})?$/i.test(c.trim()));
       if (invalid) return HttpResponse.json(errorBody("UNPROCESSABLE", `Código CID inválido: ${invalid}`), { status: 422 });
-      const note = { id: newId(), patientContactId: String(params.pid), doctorUserId: g.user!.id, subjective: body.subjective ?? "", objective: body.objective ?? "", assessment: body.assessment ?? "", plan: body.plan ?? "", icdCodes: body.icdCodes ?? [], privateNotes: body.privateNotes?.trim() || null, status: "draft" as const, createdAt: new Date().toISOString(), validatedAt: null };
+      const note = { id: newId(), patientContactId: String(params.pid), doctorUserId: g.user!.id, subjective: body.subjective ?? "", objective: body.objective ?? "", assessment: body.assessment ?? "", plan: body.plan ?? "", icdCodes: body.icdCodes ?? [], privateNotes: body.privateNotes?.trim() || null, status: "draft" as const, createdAt: new Date().toISOString(), validatedAt: null, authorName: g.user!.name, authorSpecialty: "physician" as "physician" | "nutritionist" | "nurse" };
       clinicalDb.notes.unshift(note);
       return HttpResponse.json(note, { status: 201 });
     }),
@@ -287,6 +311,42 @@ export function createClinicalHandlers({ url, authenticate, errorBody }: Helpers
       return HttpResponse.json(report, { status: 201 });
     }),
 
+    http.get(url("/v1/clinical/patients/:pid/ai-analyses"), ({ request, params }) => {
+      const g = guard(request, DOCTOR);
+      return g.error ?? HttpResponse.json({ items: clinicalDb.aiAnalyses.filter((a) => a.patientContactId === params.pid) });
+    }),
+    http.post(url("/v1/clinical/patients/:pid/ai-analysis"), async ({ request, params }) => {
+      const g = guard(request, DOCTOR);
+      if (g.error) return g.error;
+      const body = (await request.json().catch(() => ({}))) as { focus?: string };
+      const patient = clinicalDb.patients.find((p) => p.id === params.pid);
+      if (!patient) return notFound();
+      const now = new Date().toISOString();
+      const row = {
+        id: newId(),
+        patientContactId: String(params.pid),
+        requestedBy: g.user!.id,
+        requestedSpecialty: "physician" as const,
+        focus: body.focus?.trim() || "Análise geral integrada",
+        promptVersion: "clinical-analysis-v1",
+        model: "mock-clinical-ai",
+        analysis: {
+          summary: `Resumo integrado de ${patient.name}: peso em queda (74,2 → 72,5 kg), gordura corporal de 27,1% para 25,8% e ferritina ainda abaixo da meta.`,
+          trends: ["Peso -1,7 kg e gordura corporal -1,3 p.p. em 28 dias", "Adesão alta; estresse elevado no último check-in"],
+          alerts: [{ level: "warning" as const, text: "Ferritina 32 ng/mL abaixo da meta (50–200 ng/mL)" }],
+          suggestedQuestions: ["Como está a adesão ao plano alimentar nos dias de treino?", "O sono melhorou desde o ajuste?"],
+          nextSteps: ["Repetir ferritina em 8 semanas", "Reforçar estratégia de recuperação e sono"],
+        },
+        tokensIn: 820,
+        tokensOut: 210,
+        latencyMs: 1450,
+        createdAt: now,
+        updatedAt: now,
+      };
+      clinicalDb.aiAnalyses.unshift(row);
+      return HttpResponse.json(row, { status: 201 });
+    }),
+
     // ------------------------------------------------------------ patient portal (own data only)
     http.get(url("/v1/patient/reports"), ({ request }) => {
       const g = guard(request, PATIENT);
@@ -359,7 +419,7 @@ export function createClinicalHandlers({ url, authenticate, errorBody }: Helpers
     }),
     http.get(url("/v1/doctors"), ({ request }) => {
       const g = guard(request, RECEPTION);
-      return g.error ?? HttpResponse.json({ items: [{ id: "3e0b4c5d-6f7a-4b8c-9d2e-3f4a5b6c7d8e", name: "Dra. Helena Médica", clinicalDirector: true }] });
+      return g.error ?? HttpResponse.json({ items: DOCTORS });
     }),
     http.get(url("/v1/appointments"), ({ request }) => {
       const g = guard(request, RECEPTION);
@@ -371,7 +431,7 @@ export function createClinicalHandlers({ url, authenticate, errorBody }: Helpers
       const body = (await request.json()) as { contactId: string; doctorUserId?: string; type: keyof typeof DURATIONS; specialty?: string; scheduledAt: string };
       const patient = clinicalDb.patients.find((p) => p.id === body.contactId);
       if (!patient) return HttpResponse.json(errorBody("NOT_FOUND", "Contato não encontrado"), { status: 404 });
-      const row = { id: newId(), contactId: body.contactId, contactName: patient.name, doctorUserId: body.doctorUserId ?? null, doctorName: body.doctorUserId ? "Dra. Helena Médica" : null, type: body.type, specialty: body.specialty ?? null, scheduledAt: body.scheduledAt, durationMinutes: DURATIONS[body.type], status: "scheduled" };
+      const row = { id: newId(), contactId: body.contactId, contactName: patient.name, doctorUserId: body.doctorUserId ?? null, doctorName: DOCTORS.find((d) => d.id === body.doctorUserId)?.name ?? null, type: body.type, specialty: body.specialty ?? null, scheduledAt: body.scheduledAt, durationMinutes: DURATIONS[body.type], status: "scheduled" };
       clinicalDb.appointments.push(row);
       return HttpResponse.json(row, { status: 201 });
     }),

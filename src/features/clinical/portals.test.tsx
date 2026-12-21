@@ -83,6 +83,24 @@ describe("doctor portal (clinical sector)", () => {
     expect(await screen.findByRole("button", { name: "Maria Souza" })).toBeInTheDocument();
   });
 
+  it("generates and lists an AI analysis of the integrated patient map", async () => {
+    signIn("doctor");
+    nav.pathname = "/clinical";
+    renderWithProviders(<ClinicalPage />);
+    const user = userEvent.setup();
+    await screen.findByText("Cansaço à tarde e sono ruim.");
+    expect(screen.getByText("Dra. Helena Médica · Médico(a)")).toBeInTheDocument();
+    await user.click(screen.getByRole("tab", { name: "Análise IA" }));
+    expect(await screen.findByText("Nenhuma análise gerada ainda")).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Foco da análise"), "Correlacionar sono e exames");
+    await user.click(screen.getByRole("button", { name: "Analisar com IA" }));
+    expect(await screen.findByText(/Resumo integrado de Maria Souza/)).toBeInTheDocument();
+    expect(screen.getByText(/Foco: Correlacionar sono e exames/)).toBeInTheDocument();
+    expect(screen.getByText(/Atenção: Ferritina 32 ng\/mL/)).toBeInTheDocument();
+    expect(screen.getByText("Perguntas para a próxima consulta")).toBeInTheDocument();
+    expect(clinicalDb.aiAnalyses).toHaveLength(1);
+  });
+
   it("exposes the clinical sector to doctors only", async () => {
     signIn("patient");
     nav.pathname = "/clinical";

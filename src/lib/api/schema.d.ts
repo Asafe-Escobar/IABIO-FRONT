@@ -1536,6 +1536,8 @@ export interface paths {
                         clinicalDirector?: boolean;
                         /** Format: uuid */
                         patientContactId?: string;
+                        /** @enum {string} */
+                        clinicalSpecialty?: "physician" | "nutritionist" | "nurse";
                     };
                 };
             };
@@ -9352,6 +9354,8 @@ export interface paths {
                                 id: string;
                                 name: string;
                                 clinicalDirector: boolean;
+                                /** @enum {string} */
+                                specialty: "physician" | "nutritionist" | "nurse";
                             }[];
                         };
                     };
@@ -11323,6 +11327,9 @@ export interface paths {
                                 createdAt: string;
                                 /** Format: date-time */
                                 updatedAt: string;
+                                authorName?: string | null;
+                                /** @enum {string} */
+                                authorSpecialty?: "physician" | "nutritionist" | "nurse";
                             }[];
                         };
                     };
@@ -11439,6 +11446,9 @@ export interface paths {
                             createdAt: string;
                             /** Format: date-time */
                             updatedAt: string;
+                            authorName?: string | null;
+                            /** @enum {string} */
+                            authorSpecialty?: "physician" | "nutritionist" | "nurse";
                         };
                     };
                 };
@@ -11571,6 +11581,9 @@ export interface paths {
                             createdAt: string;
                             /** Format: date-time */
                             updatedAt: string;
+                            authorName?: string | null;
+                            /** @enum {string} */
+                            authorSpecialty?: "physician" | "nutritionist" | "nurse";
                         };
                     };
                 };
@@ -11689,6 +11702,9 @@ export interface paths {
                             createdAt: string;
                             /** Format: date-time */
                             updatedAt: string;
+                            authorName?: string | null;
+                            /** @enum {string} */
+                            authorSpecialty?: "physician" | "nutritionist" | "nurse";
                         };
                     };
                 };
@@ -13506,6 +13522,260 @@ export interface paths {
                             /** @enum {string} */
                             status: "draft" | "published";
                             publishedAt: string | null;
+                            /** Format: date-time */
+                            createdAt: string;
+                            /** Format: date-time */
+                            updatedAt: string;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/clinical/patients/{patientContactId}/ai-analyses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Análises de IA já geradas para este paciente (mais recentes primeiro). */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    patientContactId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: {
+                                /** Format: uuid */
+                                id: string;
+                                /** Format: uuid */
+                                tenantId: string;
+                                /** Format: uuid */
+                                patientContactId: string;
+                                /** Format: uuid */
+                                requestedBy: string;
+                                requestedSpecialty: ("physician" | "nutritionist" | "nurse") | null;
+                                focus: string | null;
+                                promptVersion: string;
+                                model: string;
+                                analysis: {
+                                    summary: string;
+                                    trends: string[];
+                                    alerts: {
+                                        /** @enum {string} */
+                                        level: "info" | "warning" | "critical";
+                                        text: string;
+                                    }[];
+                                    suggestedQuestions: string[];
+                                    nextSteps: string[];
+                                };
+                                tokensIn: number;
+                                tokensOut: number;
+                                latencyMs: number | null;
+                                /** Format: date-time */
+                                createdAt: string;
+                                /** Format: date-time */
+                                updatedAt: string;
+                            }[];
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/clinical/patients/{patientContactId}/ai-analysis": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Análise de IA (apoio à decisão) sobre o mapa integrado do paciente: prontuários de toda a equipe, composição corporal, exames, alergias, receitas, check-ins e relatórios. Usa o provedor de IA do tenant; não envia notas privadas nem telefone/e-mail. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    patientContactId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        focus?: string;
+                    } | null;
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** Format: uuid */
+                            id: string;
+                            /** Format: uuid */
+                            tenantId: string;
+                            /** Format: uuid */
+                            patientContactId: string;
+                            /** Format: uuid */
+                            requestedBy: string;
+                            requestedSpecialty: ("physician" | "nutritionist" | "nurse") | null;
+                            focus: string | null;
+                            promptVersion: string;
+                            model: string;
+                            analysis: {
+                                summary: string;
+                                trends: string[];
+                                alerts: {
+                                    /** @enum {string} */
+                                    level: "info" | "warning" | "critical";
+                                    text: string;
+                                }[];
+                                suggestedQuestions: string[];
+                                nextSteps: string[];
+                            };
+                            tokensIn: number;
+                            tokensOut: number;
+                            latencyMs: number | null;
                             /** Format: date-time */
                             createdAt: string;
                             /** Format: date-time */

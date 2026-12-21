@@ -33,6 +33,9 @@ const PRESCRIPTION_KINDS = [
   { value: "supplement", label: "Suplemento" },
 ] as const;
 
+const SPECIALTY_LABELS: Record<string, string> = { physician: "Médico(a)", nutritionist: "Nutricionista", nurse: "Enfermeiro(a)" };
+const ALERT_LEVEL_LABELS: Record<string, string> = { info: "Info", warning: "Atenção", critical: "Crítico" };
+
 const EXAM_STATUS_LABELS: Record<string, string> = {
   in_target: "Na meta",
   in_reference: "Na referência",
@@ -129,7 +132,10 @@ function NotesSection({ pid }: { pid: string }) {
         notes.data.items.map((note) => (
           <article key={note.id} className={card}>
             <div className="flex items-start justify-between gap-3">
-              <p className="text-sm font-semibold">Consultório · {formatListTime(note.createdAt)}</p>
+              <div>
+                <p className="text-sm font-semibold">Consultório · {formatListTime(note.createdAt)}</p>
+                <p className="text-xs text-muted-foreground">{note.authorName ?? "Equipe"} · {SPECIALTY_LABELS[note.authorSpecialty ?? "physician"] ?? note.authorSpecialty}</p>
+              </div>
               <span className={cn("rounded-md px-2 py-0.5 text-xs", note.status === "validated" ? "bg-emerald-500/10 text-emerald-700" : "bg-amber-500/10 text-amber-700")}>
                 {note.status === "validated" ? "Validado" : "Rascunho"}
               </span>
@@ -498,6 +504,76 @@ function ReportsSection({ pid }: { pid: string }) {
   );
 }
 
+function AiAnalysisSection({ pid }: { pid: string }) {
+  const invalidate = useInvalidate();
+  const list = useQuery({
+    queryKey: [...KEY, "ai", pid],
+    queryFn: ({ signal }) => unwrap(api.GET("/v1/clinical/patients/{patientContactId}/ai-analyses", { params: { path: { patientContactId: pid } }, signal })),
+  });
+  const [focus, setFocus] = useState("");
+  const analyze = useMutation({
+    mutationFn: () =>
+      unwrap(api.POST("/v1/clinical/patients/{patientContactId}/ai-analysis", { params: { path: { patientContactId: pid } }, body: { focus: focus.trim() || undefined } })),
+    onSuccess: () => {
+      setFocus("");
+      invalidate();
+      toast.success("Análise de IA gerada. O profissional valida cada conclusão.");
+    },
+    onError: (e) => toast.error("Não foi possível gerar a análise com IA", { description: actionErrorMessage(e) }),
+  });
+  return (
+    <div className="space-y-4">
+      <div className={card}>
+        <h3 className="font-sans text-[15px] font-semibold">Análise de IA do mapa integrado</h3>
+        <p className="mt-1 text-xs text-muted-foreground">
+          A IA lê consultas, prontuários de toda a equipe, composição corporal, exames, alergias, receitas e check-ins (sem notas privadas nem telefone/e-mail) e sugere tendências, alertas e próximos passos. Apoio à decisão: quem valida é o profissional.
+        </p>
+        <div className="mt-3 flex flex-wrap items-end gap-3">
+          <div className="min-w-64 flex-1">
+            <Field label="Foco da análise (opcional)">
+              <Input aria-label="Foco da análise" placeholder="Ex.: correlacionar sono, adesão e exames" value={focus} onChange={(e) => setFocus(e.target.value)} />
+            </Field>
+          </div>
+          <Button onClick={() => analyze.mutate()} disabled={analyze.isPending}>{analyze.isPending ? "Analisando…" : "Analisar com IA"}</Button>
+        </div>
+      </div>
+      {list.isPending ? <LoadingState rows={2} /> : list.isError ? <ErrorState description={describeApiError(list.error)} onRetry={() => void list.refetch()} /> : list.data.items.length === 0 ? (
+        <EmptyState title="Nenhuma análise gerada ainda" description="Peça uma análise integrada para este paciente." />
+      ) : (
+        list.data.items.map((a) => (
+          <article key={a.id} className={card}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-sm font-semibold">Análise de IA · {formatListTime(a.createdAt)}</p>
+              <span className={pill}>{a.model}{a.requestedSpecialty ? ` · ${SPECIALTY_LABELS[a.requestedSpecialty] ?? a.requestedSpecialty}` : ""}</span>
+            </div>
+            {a.focus ? <p className="mt-1 text-xs text-muted-foreground">Foco: {a.focus}</p> : null}
+            <p className="mt-3 text-sm whitespace-pre-line">{a.analysis.summary}</p>
+            {a.analysis.alerts.length ? (
+              <ul className="mt-3 space-y-1">
+                {a.analysis.alerts.map((al, i) => (
+                  <li key={i} className={cn("rounded-lg px-3 py-1.5 text-xs", al.level === "critical" ? "bg-destructive/10 text-destructive" : al.level === "warning" ? "bg-amber-500/10 text-amber-800" : "bg-muted text-muted-foreground")}>
+                    {ALERT_LEVEL_LABELS[al.level] ?? al.level}: {al.text}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            {a.analysis.trends.length ? (
+              <div className="mt-3"><p className="text-xs font-semibold text-muted-foreground">Tendências</p><ul className="mt-1 list-disc space-y-0.5 pl-5 text-sm">{a.analysis.trends.map((t, i) => <li key={i}>{t}</li>)}</ul></div>
+            ) : null}
+            {a.analysis.suggestedQuestions.length ? (
+              <div className="mt-3"><p className="text-xs font-semibold text-muted-foreground">Perguntas para a próxima consulta</p><ul className="mt-1 list-disc space-y-0.5 pl-5 text-sm">{a.analysis.suggestedQuestions.map((t, i) => <li key={i}>{t}</li>)}</ul></div>
+            ) : null}
+            {a.analysis.nextSteps.length ? (
+              <div className="mt-3"><p className="text-xs font-semibold text-muted-foreground">Próximos passos</p><ul className="mt-1 list-disc space-y-0.5 pl-5 text-sm">{a.analysis.nextSteps.map((t, i) => <li key={i}>{t}</li>)}</ul></div>
+            ) : null}
+            <p className="mt-3 text-[11px] text-muted-foreground">Apoio à decisão gerado por IA ({a.promptVersion}); não substitui julgamento clínico. Tokens: {a.tokensIn} entrada / {a.tokensOut} saída.</p>
+          </article>
+        ))
+      )}
+    </div>
+  );
+}
+
 export function ClinicalPage() {
   const patients = useQuery({
     queryKey: [...KEY, "patients"],
@@ -542,6 +618,7 @@ export function ClinicalPage() {
                     <TabsTrigger value="prescriptions">Receitas</TabsTrigger>
                     <TabsTrigger value="alerts">Check-ins</TabsTrigger>
                     <TabsTrigger value="reports">Relatórios</TabsTrigger>
+                    <TabsTrigger value="ai">Análise IA</TabsTrigger>
                   </TabsList>
                   <TabsContent value="notes" className="pt-3"><NotesSection key={`n-${current}`} pid={current} /></TabsContent>
                   <TabsContent value="body" className="pt-3"><BodySection key={`b-${current}`} pid={current} /></TabsContent>
@@ -549,6 +626,7 @@ export function ClinicalPage() {
                   <TabsContent value="prescriptions" className="pt-3"><PrescriptionsSection key={`p-${current}`} pid={current} /></TabsContent>
                   <TabsContent value="alerts" className="pt-3"><AlertsSection /></TabsContent>
                   <TabsContent value="reports" className="pt-3"><ReportsSection key={`r-${current}`} pid={current} /></TabsContent>
+                  <TabsContent value="ai" className="pt-3"><AiAnalysisSection key={`ai-${current}`} pid={current} /></TabsContent>
                 </Tabs>
               </div>
             ) : null}

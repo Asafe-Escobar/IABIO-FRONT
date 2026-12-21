@@ -25,6 +25,7 @@ const pill = "rounded-md bg-muted px-2 py-0.5 text-xs text-muted-foreground";
 
 const TYPE_LABELS: Record<string, string> = { first_visit: "1ª consulta (1h30)", return: "Retorno (40 min)", bioimpedance: "Bioimpedância (20 min)", other: "Consulta (30 min)" };
 const STATUS_LABELS: Record<string, string> = { scheduled: "Agendada", confirmed: "Confirmada", attended: "Compareceu", cancelled: "Cancelada", no_show: "Faltou" };
+const SPECIALTY_LABELS: Record<string, string> = { physician: "Médico(a)", nutritionist: "Nutricionista", nurse: "Enfermeiro(a)" };
 
 function ContactSelect({ id, label, value, onChange, contacts }: { id: string; label: string; value: string; onChange: (v: string) => void; contacts: { id: string; name: string | null; phoneE164: string }[] }) {
   return (
@@ -147,7 +148,7 @@ export function AgendaPage() {
                   <Label htmlFor="appt-doctor">Profissional</Label>
                   <select id="appt-doctor" className="h-9 w-full rounded-md border bg-card px-2 text-sm" value={appt.doctorUserId} onChange={(e) => setAppt({ ...appt, doctorUserId: e.target.value })}>
                     <option value="">Sem profissional</option>
-                    {doctorList.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+                    {doctorList.map((d) => <option key={d.id} value={d.id}>{d.name} · {SPECIALTY_LABELS[d.specialty] ?? d.specialty}</option>)}
                   </select>
                 </div>
                 <div className="space-y-1.5">
