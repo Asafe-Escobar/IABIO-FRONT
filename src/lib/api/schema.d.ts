@@ -1455,7 +1455,7 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            items: components["schemas"]["User"][];
+                            items: components["schemas"]["ManagedUser"][];
                         };
                     };
                 };
@@ -1563,6 +1563,8 @@ export interface paths {
                             lastLoginAt: string | null;
                             /** Format: date-time */
                             createdAt: string;
+                            clinicalSpecialty: ("physician" | "nutritionist" | "nurse") | null;
+                            patientContactId: string | null;
                             temporaryPassword?: string;
                         };
                     };
@@ -1653,7 +1655,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["User"];
+                        "application/json": components["schemas"]["ManagedUser"];
                     };
                 };
                 /** @description Default Response */
@@ -1734,6 +1736,9 @@ export interface paths {
                         role?: "admin" | "manager" | "agent" | "doctor" | "patient";
                         active?: boolean;
                         password?: string;
+                        /** @enum {string} */
+                        clinicalSpecialty?: "physician" | "nutritionist" | "nurse";
+                        clinicalDirector?: boolean;
                     };
                 };
             };
@@ -1744,7 +1749,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["User"];
+                        "application/json": components["schemas"]["ManagedUser"];
                     };
                 };
                 /** @description Default Response */
@@ -11278,6 +11283,105 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/clinical/team": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Equipe clínica da instituição (médicos, nutricionistas e enfermeiros), com especialidade e direção clínica. */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                /** @enum {string} */
+                                specialty: "physician" | "nutritionist" | "nurse";
+                                clinicalDirector: boolean;
+                            }[];
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/clinical/patients/{patientContactId}/notes": {
         parameters: {
             query?: never;
@@ -14972,6 +15076,24 @@ export interface components {
             lastLoginAt: string | null;
             /** Format: date-time */
             createdAt: string;
+        };
+        ManagedUser: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            tenantId: string;
+            name: string;
+            email: string;
+            /** @enum {string} */
+            role: "admin" | "manager" | "agent" | "doctor" | "patient";
+            online: boolean;
+            active: boolean;
+            mustChangePassword: boolean;
+            lastLoginAt: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            clinicalSpecialty: ("physician" | "nutritionist" | "nurse") | null;
+            patientContactId: string | null;
         };
         Contact: {
             /** Format: uuid */

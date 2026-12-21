@@ -124,6 +124,7 @@ function seed(): ClinicalMockState {
     ],
     notes: [
       { id: "n-1", patientContactId: PATIENT_ONE, doctorUserId: "3e0b4c5d-6f7a-4b8c-9d2e-3f4a5b6c7d8e", subjective: "Cansaço à tarde e sono ruim.", objective: "PA 120/80, peso 72,5 kg.", assessment: "Resistência insulínica inicial", plan: "Ajuste alimentar e caminhada 3x/semana", icdCodes: ["E88.8"], privateNotes: "Paciente ansiosa com exames.", status: "validated" as const, createdAt: iso(7), validatedAt: iso(7), authorName: "Dra. Helena Médica", authorSpecialty: "physician" as const },
+      { id: "n-2", patientContactId: PATIENT_ONE, doctorUserId: "5a2d4c6e-8b9f-4d1a-9e3b-6c7d8e9f0a1b", subjective: "Recordatório alimentar: café da manhã leve, pouca proteína.", objective: "Peso 72,5 kg, gordura 25,8%.", assessment: "Déficit proteico leve", plan: "Aumentar proteína no café da manhã", icdCodes: [], privateNotes: null, status: "validated" as const, createdAt: iso(4), validatedAt: iso(4), authorName: "Dr. Rafael Nutricionista", authorSpecialty: "nutritionist" as const },
     ],
     aiAnalyses: [],
     measurements: [
@@ -413,6 +414,10 @@ export function createClinicalHandlers({ url, authenticate, errorBody }: Helpers
     }),
 
     // ------------------------------------------------------------ reception / management
+    http.get(url("/v1/clinical/team"), ({ request }) => {
+      const g = guard(request, DOCTOR);
+      return g.error ?? HttpResponse.json({ items: DOCTORS });
+    }),
     http.get(url("/v1/contacts"), ({ request }) => {
       const g = guard(request, RECEPTION);
       return g.error ?? HttpResponse.json({ items: clinicalDb.patients.map((p, i) => ({ ...p, phoneE164: `+55119999900${i}`, email: null, tags: [], optedOut: false })), nextCursor: null });

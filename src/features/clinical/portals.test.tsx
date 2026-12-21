@@ -83,6 +83,22 @@ describe("doctor portal (clinical sector)", () => {
     expect(await screen.findByRole("button", { name: "Maria Souza" })).toBeInTheDocument();
   });
 
+  it("shows the multi-professional team and filters the shared record by specialty", async () => {
+    signIn("doctor");
+    nav.pathname = "/clinical";
+    renderWithProviders(<ClinicalPage />);
+    const user = userEvent.setup();
+    expect(await screen.findByText("Dr. Rafael Nutricionista · Nutricionista")).toBeInTheDocument();
+    expect(screen.getByText("Enf. Carla Enfermeira · Enfermeiro(a)")).toBeInTheDocument();
+    expect(screen.getByText(/Dra\. Helena Médica · Médico\(a\)/)).toBeInTheDocument();
+    expect(await screen.findByText("Recordatório alimentar: café da manhã leve, pouca proteína.")).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText("Filtrar por especialidade"), "nutritionist");
+    expect(screen.getByText("Recordatório alimentar: café da manhã leve, pouca proteína.")).toBeInTheDocument();
+    expect(screen.queryByText("Cansaço à tarde e sono ruim.")).not.toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText("Filtrar por especialidade"), "all");
+    expect(screen.getByText("Cansaço à tarde e sono ruim.")).toBeInTheDocument();
+  });
+
   it("generates and lists an AI analysis of the integrated patient map", async () => {
     signIn("doctor");
     nav.pathname = "/clinical";

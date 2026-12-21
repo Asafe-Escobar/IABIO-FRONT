@@ -4,6 +4,7 @@ import { cleanup } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll } from "vitest";
 
 import { resetClinicalDb } from "@/mocks/clinical";
+import { resetUsersDb } from "@/mocks/users";
 import { resetMockDb } from "@/mocks/db";
 import { server } from "@/mocks/node";
 
@@ -13,6 +14,7 @@ afterEach(() => {
   server.resetHandlers();
   resetMockDb();
   resetClinicalDb();
+  resetUsersDb();
   window.localStorage.clear();
   window.sessionStorage.clear();
 });

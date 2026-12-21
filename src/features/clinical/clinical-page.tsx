@@ -62,6 +62,7 @@ function NotesSection({ pid }: { pid: string }) {
   });
   const empty = { subjective: "", objective: "", assessment: "", plan: "", icdCodes: "", privateNotes: "" };
   const [form, setForm] = useState(empty);
+  const [spec, setSpec] = useState("all");
   const create = useMutation({
     mutationFn: () =>
       unwrap(
@@ -94,6 +95,7 @@ function NotesSection({ pid }: { pid: string }) {
   });
   if (notes.isPending) return <LoadingState rows={3} />;
   if (notes.isError) return <ErrorState description={describeApiError(notes.error)} onRetry={() => void notes.refetch()} />;
+  const visible = notes.data.items.filter((n) => spec === "all" || (n.authorSpecialty ?? "physician") === spec);
   return (
     <div className="space-y-4">
       <div className={card}>
@@ -126,10 +128,21 @@ function NotesSection({ pid }: { pid: string }) {
         </div>
       </div>
 
+      <div className="flex flex-wrap items-center gap-2">
+        <Label htmlFor="note-specialty-filter" className="text-xs">Filtrar por especialidade</Label>
+        <select id="note-specialty-filter" aria-label="Filtrar por especialidade" className="h-9 rounded-md border bg-card px-2 text-sm" value={spec} onChange={(e) => setSpec(e.target.value)}>
+          <option value="all">Todas as especialidades</option>
+          <option value="physician">Médico(a)</option>
+          <option value="nutritionist">Nutricionista</option>
+          <option value="nurse">Enfermeiro(a)</option>
+        </select>
+      </div>
       {notes.data.items.length === 0 ? (
         <EmptyState title="Sem prontuários" description="Registre o primeiro SOAP deste paciente." />
+      ) : visible.length === 0 ? (
+        <p className="text-sm text-muted-foreground">Nenhum prontuário desta especialidade.</p>
       ) : (
-        notes.data.items.map((note) => (
+        visible.map((note) => (
           <article key={note.id} className={card}>
             <div className="flex items-start justify-between gap-3">
               <div>
@@ -579,13 +592,25 @@ export function ClinicalPage() {
     queryKey: [...KEY, "patients"],
     queryFn: ({ signal }) => unwrap(api.GET("/v1/clinical/patients", { signal })),
   });
+  const team = useQuery({ queryKey: [...KEY, "team"], queryFn: ({ signal }) => unwrap(api.GET("/v1/clinical/team", { signal })) });
   const [chosen, setChosen] = useState<string | null>(null);
   const current = chosen ?? patients.data?.items[0]?.id ?? null;
 
   return (
     <PageGuard>
       <div className="space-y-6">
-        <PageHeader title="Consultório" description="Prontuário, composição corporal, exames, receitas e relatórios dos seus pacientes." />
+        <PageHeader title="Consultório" description="Prontuário, composição corporal, exames, receitas, relatórios e análise de IA do mapa integrado do paciente." />
+        {team.data?.items.length ? (
+          <section aria-label="Equipe clínica" className="flex flex-wrap items-center gap-2 rounded-2xl border bg-card px-4 py-3">
+            <span className="text-sm font-semibold">Equipe clínica</span>
+            {team.data.items.map((m) => (
+              <span key={m.id} className={pill}>
+                {m.name} · {SPECIALTY_LABELS[m.specialty] ?? m.specialty}
+                {m.clinicalDirector ? " · Direção clínica" : ""}
+              </span>
+            ))}
+          </section>
+        ) : null}
         {patients.isPending ? (
           <LoadingState rows={5} />
         ) : patients.isError ? (
