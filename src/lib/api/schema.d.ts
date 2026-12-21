@@ -14803,7 +14803,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Verificação pública de documento clínico pelo código do QR (dados mínimos, sem login). */
+        /** @description Verificação pública de documento clínico pelo código do QR (apenas dados mínimos de verificação, sem login e sem conteúdo clínico). */
         get: {
             parameters: {
                 query?: never;
@@ -14824,16 +14824,11 @@ export interface paths {
                         "application/json": {
                             /** @enum {string} */
                             kind: "medical_certificate" | "attendance_declaration" | "referral" | "medical_report" | "exam_request";
-                            title: string;
                             patientName: string | null;
                             /** Format: date-time */
                             issuedAt: string;
                             issuerName: string;
-                            /** @enum {string} */
-                            specialty: "physician" | "nutritionist" | "nurse" | "physiotherapist";
-                            body: {
-                                [key: string]: unknown;
-                            };
+                            specialty: ("physician" | "nutritionist" | "nurse" | "physiotherapist") | null;
                             /** @enum {string} */
                             status: "issued" | "cancelled";
                         };

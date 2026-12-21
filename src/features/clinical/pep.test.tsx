@@ -1,10 +1,13 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
+import QRCode from "qrcode";
 import { describe, expect, it, vi } from "vitest";
 
 import { ClinicalPage } from "@/features/clinical/clinical-page";
 import { PublicDocumentVerification } from "@/features/clinical/public-document-verification";
 import { clinicalDb } from "@/mocks/clinical";
+import { server } from "@/mocks/node";
 import { renderWithProviders, signIn } from "@/test/utils";
 
 const nav = vi.hoisted(() => ({ pathname: "/clinical" }));
@@ -206,6 +209,8 @@ describe("clinical documents and public verification", () => {
     expect(within(area).getByText(issued.verificationCode)).toBeInTheDocument();
     expect(within(area).getAllByText(new RegExp(`/verificar-documento/${issued.verificationCode}`)).length).toBeGreaterThan(0);
     expect(within(area).getByRole("img", { name: `QR code de verificação do documento ${issued.verificationCode}` })).toHaveAttribute("src", "data:image/png;base64,DOCQR");
+    // the QR code itself encodes the public verification URL for this document code
+    expect(vi.mocked(QRCode.toDataURL)).toHaveBeenCalledWith(expect.stringContaining(`/verificar-documento/${issued.verificationCode}`), expect.any(Object));
     expect(within(area).getByText("Documento gerado pelo sistema · Minha Clínica")).toBeInTheDocument();
 
     // change type → fields switch to exam request
@@ -229,18 +234,59 @@ describe("clinical documents and public verification", () => {
     print.mockRestore();
   });
 
-  it("verifies a clinical document publicly by its code (no login)", async () => {
+  it("verifies a clinical document publicly with only the minimal verification data (no title/body, masked patient)", async () => {
     renderWithProviders(<PublicDocumentVerification code="doc-demo-code-0001" />);
-    expect(await screen.findByText("Declaração de comparecimento")).toBeInTheDocument();
-    expect(screen.getByText("Maria Souza")).toBeInTheDocument();
-    expect(screen.getByText("Documento válido")).toBeInTheDocument();
-    expect(screen.getByText(/compareceu à consulta nesta unidade/)).toBeInTheDocument();
-    expect(screen.getByText(/Dra\. Helena Médica · Médico\(a\)/)).toBeInTheDocument();
+    expect((await screen.findAllByText("Documento válido")).length).toBeGreaterThan(0);
+    expect(screen.getByText("Documento válido", { selector: "h2" })).toBeInTheDocument();
+    expect(screen.getByText("Tipo de documento")).toBeInTheDocument();
+    expect(screen.getByText("Declaração de comparecimento")).toBeInTheDocument();
+    expect(screen.getByText("Status")).toBeInTheDocument();
+    expect(screen.getByText("Emitido")).toBeInTheDocument();
+    expect(screen.getByText("Data de emissão")).toBeInTheDocument();
+    // patient name is masked by the API (initials + ***), never the full name
+    expect(screen.getByText("M*** S***")).toBeInTheDocument();
+    expect(screen.queryByText("Maria Souza")).not.toBeInTheDocument();
+    expect(screen.getByText("Emitido por")).toBeInTheDocument();
+    expect(screen.getByText("Dra. Helena Médica")).toBeInTheDocument();
+    expect(screen.getByText("Médico(a)")).toBeInTheDocument();
+    expect(screen.getByText("doc-demo-code-0001")).toBeInTheDocument();
+    // the clinical content (body/title) is not part of the public verification contract
+    expect(screen.queryByText(/compareceu à consulta nesta unidade/)).not.toBeInTheDocument();
+    expect(screen.getByText(/O conteúdo clínico completo não é divulgado publicamente/)).toBeInTheDocument();
   });
 
-  it("shows a clear not-found state for an unknown verification code", async () => {
+  it("handles a minimal response with null specialty/patient and no title/body fields", async () => {
+    server.use(
+      http.get("http://api.test/v1/public/clinical-documents/:code", () =>
+        HttpResponse.json({
+          kind: "referral",
+          status: "issued",
+          issuedAt: "2026-12-20T12:00:00.000Z",
+          issuerName: "Admin Master",
+          specialty: null,
+          patientName: null,
+        }),
+      ),
+    );
+    renderWithProviders(<PublicDocumentVerification code="minimal-code" />);
+    expect(await screen.findByText("Encaminhamento")).toBeInTheDocument();
+    expect(screen.getByText("Admin Master")).toBeInTheDocument();
+    expect(screen.getByText("Não informado")).toBeInTheDocument();
+    expect(screen.queryByText("Especialidade")).not.toBeInTheDocument();
+    expect(screen.queryByText("Conteúdo do documento")).not.toBeInTheDocument();
+  });
+
+  it("shows the cancelled status and the not-found message for unknown codes", async () => {
+    clinicalDb.clinicalDocuments[0]!.status = "cancelled";
+    const { unmount } = renderWithProviders(<PublicDocumentVerification code="doc-demo-code-0001" />);
+    expect((await screen.findAllByText("Documento cancelado")).length).toBeGreaterThan(0);
+    expect(screen.getByText("Cancelado")).toBeInTheDocument();
+    expect(screen.queryByText(/compareceu à consulta nesta unidade/)).not.toBeInTheDocument();
+    unmount();
+
     renderWithProviders(<PublicDocumentVerification code="codigo-inexistente" />);
     expect(await screen.findByText("Documento não encontrado")).toBeInTheDocument();
+    expect(screen.getByText(/Não encontramos nenhum documento clínico com este código/)).toBeInTheDocument();
   });
 });
 

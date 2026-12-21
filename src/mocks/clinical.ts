@@ -941,15 +941,23 @@ export function createClinicalHandlers({ url, authenticate, errorBody }: Helpers
       if (!doc) return HttpResponse.json(errorBody("NOT_FOUND", "Documento não encontrado"), { status: 404 });
       const doctor = DOCTORS.find((d) => d.id === doc.doctorUserId);
       const patient = clinicalDb.patients.find((p) => p.id === doc.patientContactId);
+      // Minimal public verification only: masked patient name, no title/body/content.
+      const maskedName = patient?.name
+        ? patient.name
+            .trim()
+            .split(/\s+/)
+            .filter(Boolean)
+            .slice(0, 2)
+            .map((part) => `${part[0]!.toUpperCase()}***`)
+            .join(" ")
+        : null;
       return HttpResponse.json({
         kind: doc.kind,
-        title: doc.title,
-        patientName: patient?.name ?? null,
+        status: doc.status,
         issuedAt: doc.issuedAt,
         issuerName: doctor?.name ?? "",
-        specialty: doctor?.specialty ?? "physician",
-        body: doc.body,
-        status: doc.status,
+        specialty: doctor?.specialty ?? null,
+        patientName: maskedName,
       });
     }),
     http.get(url("/v1/clinical/patients/:pid/pre-consult-summary"), ({ request, params }) => {

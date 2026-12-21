@@ -6,8 +6,8 @@ import { useParams } from "next/navigation";
 
 import { ErrorState, LoadingState } from "@/components/states/states";
 import { CLINIC_NAME } from "@/features/clinical/printable-document";
-import { bodyEntries, DOCUMENT_STATUS_LABELS, SPECIALTY_LABELS } from "@/features/clinical/clinical-labels";
-import { api, describeApiError, unwrap } from "@/lib/api";
+import { DOCUMENT_KIND_LABELS, DOCUMENT_STATUS_LABELS, SPECIALTY_LABELS } from "@/features/clinical/clinical-labels";
+import { api, ApiError, describeApiError, unwrap } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 /** Reads the code from the URL (inside <Suspense>, as Next 16 requires for URL data during prerender). */
@@ -18,12 +18,18 @@ export function PublicDocumentVerificationRoute() {
   return <PublicDocumentVerification key={code} code={code} />;
 }
 
-/** Public page (no login) reached from the QR code of a clinical document. */
+/**
+ * Public page (no login) reached from the QR code of a clinical document. Uses only the minimal
+ * verification contract: kind, status, issue date, issuer, specialty (optional) and the masked
+ * patient name. The clinical content (title/body) is never returned by the API nor shown here.
+ */
 export function PublicDocumentVerification({ code }: { code: string }) {
   const document = useQuery({
     queryKey: ["public-clinical-document", code],
     queryFn: ({ signal }) => unwrap(api.GET("/v1/public/clinical-documents/{code}", { params: { path: { code } }, signal })),
   });
+
+  const notFound = document.error instanceof ApiError && document.error.status === 404;
 
   return (
     <main className="min-h-dvh bg-background px-4 py-10">
@@ -40,65 +46,86 @@ export function PublicDocumentVerification({ code }: { code: string }) {
           <LoadingState rows={3} />
         ) : document.isError ? (
           <ErrorState
-            title="Documento não encontrado"
-            description={describeApiError(document.error)}
-            onRetry={() => void document.refetch()}
+            title={notFound ? "Documento não encontrado" : "Não foi possível verificar o documento"}
+            description={
+              notFound
+                ? "Não encontramos nenhum documento clínico com este código de verificação. Confira o código impresso no documento."
+                : describeApiError(document.error)
+            }
+            onRetry={notFound ? undefined : () => void document.refetch()}
             className="rounded-2xl bg-card"
           />
         ) : (
-          <article className="space-y-4 rounded-2xl border bg-card p-5 shadow-xs sm:p-6">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{document.data.patientName ?? "Paciente"}</p>
-                <h2 className="mt-0.5 font-heading text-xl font-semibold">{document.data.title}</h2>
+          <article className="space-y-5 rounded-2xl border bg-card p-5 shadow-xs sm:p-6">
+            <div className="flex flex-wrap items-start justify-between gap-3 border-b pb-4">
+              <div className="flex items-start gap-3">
+                <span
+                  className={cn(
+                    "flex size-11 shrink-0 items-center justify-center rounded-xl",
+                    document.data.status === "cancelled" ? "bg-destructive/10 text-destructive" : "bg-emerald-500/10 text-emerald-700",
+                  )}
+                  aria-hidden
+                >
+                  {document.data.status === "cancelled" ? <ShieldAlertIcon className="size-5" /> : <BadgeCheckIcon className="size-5" />}
+                </span>
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Resultado da verificação</p>
+                  <h2 className="mt-0.5 font-heading text-xl font-semibold">
+                    {document.data.status === "cancelled" ? "Documento cancelado" : "Documento válido"}
+                  </h2>
+                  <p className="mt-0.5 text-sm text-muted-foreground">Emitido pelo sistema com código de verificação.</p>
+                </div>
               </div>
-              {document.data.status === "cancelled" ? (
-                <span className="inline-flex items-center gap-1 rounded-full bg-destructive/10 px-2.5 py-1 text-xs font-semibold text-destructive">
-                  <ShieldAlertIcon className="size-3.5" aria-hidden />
-                  Documento cancelado
-                </span>
-              ) : (
-                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2.5 py-1 text-xs font-semibold text-emerald-700">
-                  <BadgeCheckIcon className="size-3.5" aria-hidden />
-                  Documento válido
-                </span>
-              )}
+              <span
+                className={cn(
+                  "inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold",
+                  document.data.status === "cancelled" ? "bg-destructive/10 text-destructive" : "bg-emerald-500/10 text-emerald-700",
+                )}
+              >
+                {document.data.status === "cancelled" ? <ShieldAlertIcon className="size-3.5" aria-hidden /> : <BadgeCheckIcon className="size-3.5" aria-hidden />}
+                {document.data.status === "cancelled" ? "Documento cancelado" : "Documento válido"}
+              </span>
             </div>
 
             <dl className="grid gap-3 rounded-xl bg-muted/40 p-4 text-sm sm:grid-cols-2">
               <div>
-                <dt className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Emitido em</dt>
-                <dd className="mt-0.5">{new Date(document.data.issuedAt).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}</dd>
-              </div>
-              <div>
-                <dt className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Profissional emissor</dt>
-                <dd className="mt-0.5">
-                  {document.data.issuerName || "Equipe clínica"} · {SPECIALTY_LABELS[document.data.specialty] ?? document.data.specialty}
-                </dd>
+                <dt className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Tipo de documento</dt>
+                <dd className="mt-0.5 font-medium">{DOCUMENT_KIND_LABELS[document.data.kind] ?? document.data.kind}</dd>
               </div>
               <div>
                 <dt className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Status</dt>
-                <dd className={cn("mt-0.5", document.data.status === "cancelled" && "text-destructive")}>{DOCUMENT_STATUS_LABELS[document.data.status] ?? document.data.status}</dd>
+                <dd className={cn("mt-0.5 font-medium", document.data.status === "cancelled" && "text-destructive")}>
+                  {DOCUMENT_STATUS_LABELS[document.data.status] ?? document.data.status}
+                </dd>
               </div>
               <div>
-                <dt className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Código informado</dt>
+                <dt className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Data de emissão</dt>
+                <dd className="mt-0.5">{new Date(document.data.issuedAt).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}</dd>
+              </div>
+              <div>
+                <dt className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Paciente</dt>
+                <dd className="mt-0.5">{document.data.patientName ?? "Não informado"}</dd>
+              </div>
+              <div>
+                <dt className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Emitido por</dt>
+                <dd className="mt-0.5">{document.data.issuerName || "Equipe clínica"}</dd>
+              </div>
+              {document.data.specialty ? (
+                <div>
+                  <dt className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Especialidade</dt>
+                  <dd className="mt-0.5">{SPECIALTY_LABELS[document.data.specialty] ?? document.data.specialty}</dd>
+                </div>
+              ) : null}
+              <div className="sm:col-span-2">
+                <dt className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Código verificado</dt>
                 <dd className="mt-0.5 font-mono text-xs break-all">{code}</dd>
               </div>
             </dl>
 
-            <section className="space-y-3">
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Conteúdo do documento</h3>
-              {bodyEntries(document.data.body).length ? (
-                bodyEntries(document.data.body).map((entry) => (
-                  <div key={entry.key} className="rounded-xl border px-4 py-3 text-sm">
-                    <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{entry.label}</p>
-                    <p className="mt-1 whitespace-pre-line">{entry.value}</p>
-                  </div>
-                ))
-              ) : (
-                <p className="text-sm text-muted-foreground">Sem conteúdo adicional.</p>
-              )}
-            </section>
+            <p className="rounded-xl border border-dashed bg-muted/20 px-4 py-3 text-xs leading-relaxed text-muted-foreground">
+              Por segurança, esta página exibe apenas os dados de verificação do documento (tipo, status, data, emissor e paciente mascarado). O conteúdo clínico completo não é
+              divulgado publicamente; em caso de dúvida, solicite o documento impresso ao paciente ou à clínica.
+            </p>
           </article>
         )}
 
