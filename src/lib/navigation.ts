@@ -29,13 +29,14 @@ export interface NavItem {
 const MANAGERS: readonly UserRole[] = ["admin", "manager"];
 const ADMINS: readonly UserRole[] = ["admin"];
 const RECEPTION: readonly UserRole[] = ["admin", "manager", "agent"];
-const DOCTORS: readonly UserRole[] = ["doctor"];
+// Admin (master) has everything the doctor and the reception have.
+const CLINICAL: readonly UserRole[] = ["doctor", "admin"];
 const PATIENTS: readonly UserRole[] = ["patient"];
 
 /** Menu from docs/design (Inbox … Números WhatsApp | Campanhas, Relatórios) + admin-only Usuários. */
 export const NAV_ITEMS: readonly NavItem[] = [
   // Clinical CRM + PEP: each sector sees only its own portal (enforced by the API too).
-  { href: "/clinical", label: "Consultório", icon: StethoscopeIcon, roles: DOCTORS, section: "main" },
+  { href: "/clinical", label: "Consultório", icon: StethoscopeIcon, roles: CLINICAL, section: "main" },
   { href: "/portal", label: "Meu portal", icon: HeartPulseIcon, roles: PATIENTS, section: "main" },
   { href: "/inbox", label: "Inbox", icon: InboxIcon, roles: RECEPTION, section: "main" },
   { href: "/agenda", label: "Agenda", icon: CalendarDaysIcon, roles: RECEPTION, section: "main" },

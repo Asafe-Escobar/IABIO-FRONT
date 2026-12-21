@@ -75,6 +75,14 @@ describe("doctor portal (clinical sector)", () => {
     expect(await screen.findByText("Assinada")).toBeInTheDocument();
   });
 
+  it("admin (master) opens the clinical workspace as well", async () => {
+    signIn("admin");
+    nav.pathname = "/clinical";
+    renderWithProviders(<ClinicalPage />);
+    expect(await screen.findByRole("heading", { name: "Consultório" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Maria Souza" })).toBeInTheDocument();
+  });
+
   it("exposes the clinical sector to doctors only", async () => {
     signIn("patient");
     nav.pathname = "/clinical";

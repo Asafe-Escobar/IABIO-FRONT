@@ -13,7 +13,10 @@ describe("navigation by role", () => {
     expect(hrefs("manager")).toEqual(["/inbox", "/agenda", "/pipeline", "/leads", "/agent", "/numbers", "/campaigns", "/reports"]);
   });
 
-  it("admins also see users", () => {
+  it("admins also see users and everything the doctor and the reception have", () => {
+    expect(hrefs("admin")).toContain("/clinical");
+    expect(hrefs("admin")).toContain("/agenda");
+    expect(hrefs("admin")).toContain("/inbox");
     expect(hrefs("admin")).toContain("/users");
     expect(hrefs("admin")).toContain("/settings");
   });
@@ -31,6 +34,8 @@ describe("navigation by role", () => {
     expect(findNavItem("/leads/123")?.href).toBe("/leads");
     expect(canAccess("agent", "/agent")).toBe(false);
     expect(canAccess("admin", "/users/abc")).toBe(true);
+    expect(canAccess("admin", "/clinical")).toBe(true);
+    expect(canAccess("manager", "/clinical")).toBe(false);
     expect(canAccess("agent", "/some-unlisted-page")).toBe(true);
   });
 });

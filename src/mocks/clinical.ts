@@ -15,7 +15,7 @@ interface Helpers {
 }
 
 type Role = User["role"];
-const DOCTOR: Role[] = ["doctor"];
+const DOCTOR: Role[] = ["doctor", "admin"];
 const PATIENT: Role[] = ["patient"];
 const RECEPTION: Role[] = ["admin", "manager", "agent"];
 
