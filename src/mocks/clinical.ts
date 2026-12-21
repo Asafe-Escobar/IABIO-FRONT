@@ -1393,7 +1393,8 @@ export function createClinicalHandlers({ url, authenticate, errorBody }: Helpers
         const start = new Date(body.scheduledAt).getTime();
         const end = start + durationMinutes * 60_000;
         const conflict = clinicalDb.appointments.some((a) => {
-          if (a.doctorUserId !== body.doctorUserId || a.status === "cancelled") return false;
+          // Same rule as the API: only scheduled/confirmed appointments block the slot.
+          if (a.doctorUserId !== body.doctorUserId || (a.status !== "scheduled" && a.status !== "confirmed")) return false;
           const otherStart = new Date(a.scheduledAt).getTime();
           const otherEnd = otherStart + a.durationMinutes * 60_000;
           return start < otherEnd && end > otherStart;
@@ -1414,11 +1415,14 @@ export function createClinicalHandlers({ url, authenticate, errorBody }: Helpers
       const nextAt = typeof body.scheduledAt === "string" ? body.scheduledAt : row.scheduledAt;
       const nextDuration = typeof body.durationMinutes === "number" ? body.durationMinutes : row.durationMinutes;
       const nextStatus = typeof body.status === "string" ? body.status : row.status;
-      if (nextDoctor && nextStatus !== "cancelled") {
+      const relevantChange = ["scheduledAt", "durationMinutes", "doctorUserId", "status"].some((key) => key in body);
+      // Same rule as the API: only an active target (scheduled/confirmed) can clash, and only
+      // against other scheduled/confirmed appointments (attended/no_show/cancelled never block).
+      if (relevantChange && nextDoctor && (nextStatus === "scheduled" || nextStatus === "confirmed")) {
         const start = new Date(nextAt).getTime();
         const end = start + nextDuration * 60_000;
         const conflict = clinicalDb.appointments.some((a) => {
-          if (a.id === row.id || a.doctorUserId !== nextDoctor || a.status === "cancelled") return false;
+          if (a.id === row.id || a.doctorUserId !== nextDoctor || (a.status !== "scheduled" && a.status !== "confirmed")) return false;
           const otherStart = new Date(a.scheduledAt).getTime();
           const otherEnd = otherStart + a.durationMinutes * 60_000;
           return start < otherEnd && end > otherStart;

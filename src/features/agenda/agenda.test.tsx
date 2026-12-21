@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
 import { AgendaPage } from "@/features/agenda/agenda-page";
+import { api, unwrap } from "@/lib/api";
 import { clinicalDb } from "@/mocks/clinical";
 import { renderWithProviders, signIn } from "@/test/utils";
 
@@ -74,6 +75,52 @@ describe("agenda improvements", () => {
     await user.click(within(joaoRow).getByRole("button", { name: "Cancelar" }));
     await waitFor(() => expect(clinicalDb.appointments.find((a) => a.id === "ap-2")?.status).toBe("cancelled"));
     await waitFor(() => expect(within(rowFor("João Lima")).getByText("Cancelada")).toBeInTheDocument());
+  });
+
+  it("mirrors the API conflict rule: only scheduled/confirmed appointments block a doctor's slot", async () => {
+    signIn("agent");
+    const occupied = clinicalDb.appointments.find((a) => a.id === "ap-today-1")!; // confirmed, 10:00, Helena
+    const other = clinicalDb.appointments.find((a) => a.id === "ap-2")!;
+
+    // PATCH into a confirmed slot → 409
+    await expect(
+      unwrap(
+        api.PATCH("/v1/appointments/{id}", {
+          params: { path: { id: other.id } },
+          body: { scheduledAt: occupied.scheduledAt, durationMinutes: 40, doctorUserId: HELENA, status: "scheduled" },
+        }),
+      ),
+    ).rejects.toMatchObject({ status: 409, code: "CONFLICT", message: "Profissional já tem consulta nesse horário" });
+
+    // attended/no_show/cancelled appointments never block a PATCH into the same slot
+    for (const status of ["attended", "no_show", "cancelled"] as const) {
+      occupied.status = status;
+      const moved = await unwrap(
+        api.PATCH("/v1/appointments/{id}", {
+          params: { path: { id: other.id } },
+          body: { scheduledAt: occupied.scheduledAt, durationMinutes: 40, doctorUserId: HELENA, status: "scheduled" },
+        }),
+      );
+      expect(moved.status).toBe("scheduled");
+    }
+
+    // PATCH whose resulting status is not active (cancelled) also does not clash
+    occupied.status = "confirmed";
+    const cancelled = await unwrap(
+      api.PATCH("/v1/appointments/{id}", {
+        params: { path: { id: other.id } },
+        body: { scheduledAt: occupied.scheduledAt, durationMinutes: 40, doctorUserId: HELENA, status: "cancelled" },
+      }),
+    );
+    expect(cancelled.status).toBe("cancelled");
+
+    // POST: confirmed slot blocks, non-active slot does not
+    await expect(
+      unwrap(api.POST("/v1/appointments", { body: { contactId: "p-0002", doctorUserId: HELENA, type: "first_visit", scheduledAt: occupied.scheduledAt } })),
+    ).rejects.toMatchObject({ status: 409, code: "CONFLICT" });
+    occupied.status = "attended";
+    const created = await unwrap(api.POST("/v1/appointments", { body: { contactId: "p-0002", doctorUserId: HELENA, type: "first_visit", scheduledAt: occupied.scheduledAt } }));
+    expect(created.status).toBe("scheduled");
   });
 
   it("shows a clear conflict error when the API rejects an overlapping appointment (409)", async () => {

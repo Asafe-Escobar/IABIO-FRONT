@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
@@ -83,33 +83,37 @@ describe("patients register (/patients)", () => {
     expect(clinicalDb.patients).toHaveLength(before);
   });
 
-  it("registers the complete patient (CPF, birth date, sex, address, guardian, emergency contact and insurance) and shows it on expansion", async () => {
-    signIn("agent");
-    nav.pathname = "/patients";
-    renderWithProviders(<PatientsPage />);
-    const user = userEvent.setup();
-    await screen.findByText("Maria Souza");
+  it(
+    "registers the complete patient (CPF, birth date, sex, address, guardian, emergency contact and insurance) and shows it on expansion",
+    async () => {
+      signIn("agent");
+      nav.pathname = "/patients";
+      renderWithProviders(<PatientsPage />);
+      const user = userEvent.setup();
+      await screen.findByText("Maria Souza");
 
-    await user.type(screen.getByLabelText("Nome completo"), "Carla Registro");
-    await user.type(screen.getByLabelText("Telefone (E.164)"), "+5511977776666");
-    await user.type(screen.getByLabelText("E-mail (opcional)"), "carla.registro@example.test");
-    await user.type(screen.getByLabelText("CPF (opcional)"), "111.444.777-35");
-    await user.type(screen.getByLabelText("Data de nascimento (opcional)"), "1990-08-20");
-    await user.selectOptions(screen.getByLabelText("Sexo"), "female");
-    await user.type(screen.getByLabelText("CEP"), "01001-000");
-    await user.type(screen.getByLabelText("Rua"), "Praça da Sé");
-    await user.type(screen.getByLabelText("Número"), "100");
-    await user.type(screen.getByLabelText("Complemento"), "Sala 2");
-    await user.type(screen.getByLabelText("Bairro"), "Sé");
-    await user.type(screen.getByLabelText("Cidade"), "São Paulo");
-    await user.type(screen.getByLabelText("UF"), "sp");
-    await user.type(screen.getByLabelText("Responsável legal"), "Marta Registro");
-    await user.type(screen.getByLabelText("Telefone do responsável"), "+5511966665555");
-    await user.type(screen.getByLabelText("Contato de emergência"), "Paulo Registro");
-    await user.type(screen.getByLabelText("Telefone de emergência"), "+5511966664444");
-    await user.type(screen.getByLabelText("Convênio"), "Amil");
-    await user.type(screen.getByLabelText("Número da carteirinha"), "998877");
-    await user.click(screen.getByRole("button", { name: "Cadastrar paciente" }));
+      // Fast field filling (change events instead of char-by-char typing) keeps this heavy form test light.
+      const fill = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+      fill("Nome completo", "Carla Registro");
+      fill("Telefone (E.164)", "+5511977776666");
+      fill("E-mail (opcional)", "carla.registro@example.test");
+      fill("CPF (opcional)", "111.444.777-35");
+      fill("Data de nascimento (opcional)", "1990-08-20");
+      await user.selectOptions(screen.getByLabelText("Sexo"), "female");
+      fill("CEP", "01001-000");
+      fill("Rua", "Praça da Sé");
+      fill("Número", "100");
+      fill("Complemento", "Sala 2");
+      fill("Bairro", "Sé");
+      fill("Cidade", "São Paulo");
+      fill("UF", "sp");
+      fill("Responsável legal", "Marta Registro");
+      fill("Telefone do responsável", "+5511966665555");
+      fill("Contato de emergência", "Paulo Registro");
+      fill("Telefone de emergência", "+5511966664444");
+      fill("Convênio", "Amil");
+      fill("Número da carteirinha", "998877");
+      await user.click(screen.getByRole("button", { name: "Cadastrar paciente" }));
 
     const row = (await screen.findByText("Carla Registro")).closest("tr")!;
     expect(within(row).getByText("111.444.777-35")).toBeInTheDocument();
@@ -136,11 +140,13 @@ describe("patients register (/patients)", () => {
     expect(screen.getByText("Paulo Registro · +5511966664444")).toBeInTheDocument();
     expect(screen.getByText("Amil · carteirinha 998877")).toBeInTheDocument();
 
-    // search also matches CPF digits
-    await user.type(screen.getByLabelText("Buscar paciente"), "111444777");
-    await waitFor(() => expect(screen.queryByText("Maria Souza")).not.toBeInTheDocument());
-    expect(screen.getByText("Carla Registro")).toBeInTheDocument();
-  });
+      // search also matches CPF digits
+      fill("Buscar paciente", "111444777");
+      expect(await screen.findByText("Carla Registro")).toBeInTheDocument();
+      await waitFor(() => expect(screen.queryByText("Maria Souza")).not.toBeInTheDocument());
+    },
+    15_000,
+  );
 
   it("lets doctors access the patients register as well", async () => {
     signIn("doctor");
