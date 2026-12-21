@@ -91,8 +91,8 @@ describe("unwrap", () => {
   it("returns data on success", async () => {
     const { client } = makeClient(null);
     const data = await unwrap(client.POST("/v1/auth/login", { body: { email: "admin@iabio.dev", password: "iabio123" } }));
-    expect(data.tokenType).toBe("Bearer");
-    expect(data.user.role).toBe("admin");
+    expect("accessToken" in data && data.tokenType).toBe("Bearer");
+    expect("accessToken" in data && data.user.role).toBe("admin");
   });
 
   it("throws ApiError with the API error code, message and requestId", async () => {

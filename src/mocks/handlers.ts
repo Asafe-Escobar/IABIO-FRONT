@@ -7,7 +7,7 @@ import { env } from "@/lib/env";
 
 import { createAgentHandlers } from "./agent-handlers";
 import { mockDb, mockId, mockStats, openOpportunityOf } from "./db";
-import { MOCK_PASSWORD, createMockToken, mockUsers } from "./fixtures";
+import { MOCK_PASSWORD, createMockToken, mockUsers, sessionUser } from "./fixtures";
 
 type ConversationPage = paths["/v1/conversations"]["get"]["responses"][200]["content"]["application/json"];
 type MessagePage = paths["/v1/conversations/{id}/messages"]["get"]["responses"][200]["content"]["application/json"];
@@ -89,23 +89,23 @@ export function createHandlers(baseUrl: string = env.apiUrl) {
       if (!user || !user.active || body.password !== MOCK_PASSWORD) {
         return HttpResponse.json(errorBody("UNAUTHORIZED", "Credenciais inválidas"), { status: 401 });
       }
-      return HttpResponse.json<LoginResponse>({
+      return HttpResponse.json({
         accessToken: createMockToken(user),
         tokenType: "Bearer",
-        user: { ...user, lastLoginAt: new Date().toISOString() },
+        user: sessionUser({ ...user, lastLoginAt: new Date().toISOString() }),
       });
     }),
 
     http.get(url("/v1/auth/me"), ({ request }) => {
       const user = authenticate(request);
-      return user ? HttpResponse.json<User>(user) : unauthorized();
+      return user ? HttpResponse.json(sessionUser(user)) : unauthorized();
     }),
 
     http.put(url("/v1/auth/me/presence"), async ({ request }) => {
       const user = authenticate(request);
       if (!user) return unauthorized();
       const body = (await request.json()) as PresenceBody;
-      return HttpResponse.json<PresenceResponse>({ ...user, online: body.online });
+      return HttpResponse.json({ ...sessionUser(user), online: body.online });
     }),
 
     http.get(url("/v1/conversations"), ({ request }) => {
