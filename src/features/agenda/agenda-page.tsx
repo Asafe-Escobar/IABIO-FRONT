@@ -13,6 +13,9 @@ import { Label } from "@/components/ui/label";
 import { api, describeApiError, unwrap } from "@/lib/api";
 import { actionErrorMessage } from "@/features/inbox/errors";
 import { formatListTime } from "@/features/inbox/format";
+import { cn } from "@/lib/utils";
+
+import { APPOINTMENT_STATUS_LABELS, AppointmentStatusActions } from "./appointment-actions";
 
 const KEY = ["agenda"] as const;
 const useInvalidate = () => {
@@ -24,8 +27,46 @@ const card = "rounded-2xl border bg-card p-5";
 const pill = "rounded-md bg-muted px-2 py-0.5 text-xs text-muted-foreground";
 
 const TYPE_LABELS: Record<string, string> = { first_visit: "1ª consulta (1h30)", return: "Retorno (40 min)", bioimpedance: "Bioimpedância (20 min)", other: "Consulta (30 min)" };
-const STATUS_LABELS: Record<string, string> = { scheduled: "Agendada", confirmed: "Confirmada", attended: "Compareceu", cancelled: "Cancelada", no_show: "Faltou" };
+const STATUS_LABELS = APPOINTMENT_STATUS_LABELS;
 const SPECIALTY_LABELS: Record<string, string> = { physician: "Médico(a)", nutritionist: "Nutricionista", nurse: "Enfermeiro(a)", physiotherapist: "Fisioterapeuta" };
+
+const STATUS_CLASS: Record<string, string> = {
+  scheduled: "bg-amber-500/10 text-amber-800",
+  confirmed: "bg-sky-500/10 text-sky-700",
+  attended: "bg-emerald-500/10 text-emerald-700",
+  cancelled: "bg-muted text-muted-foreground",
+  no_show: "bg-destructive/10 text-destructive",
+};
+
+function localDayKey(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+/** Groups appointments by local calendar day, preserving chronological order. */
+function groupByDay<T extends { id: string; scheduledAt: string }>(items: T[], today: Date) {
+  const todayKey = localDayKey(today);
+  const tomorrow = new Date(today);
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  const tomorrowKey = localDayKey(tomorrow);
+  const groups = new Map<string, T[]>();
+  for (const item of items) {
+    const key = localDayKey(new Date(item.scheduledAt));
+    groups.set(key, [...(groups.get(key) ?? []), item]);
+  }
+  return [...groups.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([key, groupItems]) => {
+      const date = new Date(groupItems[0]!.scheduledAt);
+      const longDate = date.toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "long", year: "numeric" });
+      const prefix = key === todayKey ? "Hoje" : key === tomorrowKey ? "Amanhã" : null;
+      return {
+        key,
+        label: prefix ? `${prefix} · ${longDate}` : longDate,
+        items: groupItems.sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt)),
+      };
+    });
+}
 
 function ContactSelect({ id, label, value, onChange, contacts }: { id: string; label: string; value: string; onChange: (v: string) => void; contacts: { id: string; name: string | null; phoneE164: string }[] }) {
   return (
@@ -55,6 +96,12 @@ export function AgendaPage() {
   const appointmentList = appointments.data?.items ?? [];
   const contactName = (id: string) => contactList.find((c) => c.id === id)?.name ?? "Paciente";
 
+  const [today] = useState(() => new Date());
+  const [doctorFilter, setDoctorFilter] = useState("");
+  const [scheduleError, setScheduleError] = useState<string | null>(null);
+  const filteredAppointments = doctorFilter ? appointmentList.filter((a) => a.doctorUserId === doctorFilter) : appointmentList;
+  const dayGroups = groupByDay(filteredAppointments, today);
+
   const [appt, setAppt] = useState({ contactId: "", type: "first_visit", scheduledAt: "", doctorUserId: "", specialty: "" });
   const createAppt = useMutation({
     mutationFn: () =>
@@ -71,10 +118,15 @@ export function AgendaPage() {
       ),
     onSuccess: () => {
       setAppt({ ...appt, scheduledAt: "", specialty: "" });
+      setScheduleError(null);
       invalidate();
       toast.success("Consulta agendada. A duração padrão do tipo foi aplicada.");
     },
-    onError: (e) => toast.error("Não foi possível agendar", { description: actionErrorMessage(e) }),
+    onError: (e) => {
+      const message = actionErrorMessage(e);
+      setScheduleError(message);
+      toast.error("Não foi possível agendar", { description: message });
+    },
   });
 
   const [wait, setWait] = useState({ contactId: "", specialty: "", priority: "0" });
@@ -159,28 +211,88 @@ export function AgendaPage() {
                   <Button className="w-full" onClick={() => createAppt.mutate()} disabled={createAppt.isPending || !appt.contactId || !appt.scheduledAt}>Agendar</Button>
                 </div>
               </div>
+              {scheduleError ? (
+                <div role="alert" className="mt-3 flex items-start justify-between gap-2 rounded-xl border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
+                  <span>{scheduleError}</span>
+                  <button type="button" className="text-xs underline" onClick={() => setScheduleError(null)}>
+                    Fechar
+                  </button>
+                </div>
+              ) : null}
 
-              {appointmentList.length === 0 ? (
-                <p className="mt-4 text-sm text-muted-foreground">Nenhuma consulta agendada.</p>
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+                <h3 className="font-sans text-sm font-semibold">Consultas agendadas</h3>
+                <div className="flex items-center gap-2">
+                  <Label htmlFor="appt-filter-doctor" className="text-xs">
+                    Filtrar por profissional
+                  </Label>
+                  <select
+                    id="appt-filter-doctor"
+                    aria-label="Filtrar por profissional"
+                    className="h-9 rounded-md border bg-card px-2 text-sm"
+                    value={doctorFilter}
+                    onChange={(e) => setDoctorFilter(e.target.value)}
+                  >
+                    <option value="">Todos os profissionais</option>
+                    {doctorList.map((d) => (
+                      <option key={d.id} value={d.id}>
+                        {d.name} · {SPECIALTY_LABELS[d.specialty] ?? d.specialty}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              {dayGroups.length === 0 ? (
+                <div className="mt-3 rounded-xl border border-dashed bg-muted/20 px-4 py-6 text-center text-sm text-muted-foreground">
+                  {doctorFilter ? "Nenhuma consulta para este profissional." : "Nenhuma consulta agendada. Use o formulário acima para agendar."}
+                </div>
               ) : (
-                <div className="mt-4 overflow-x-auto">
-                  <table className="w-full text-sm">
-                    <thead className="text-left text-xs text-muted-foreground">
-                      <tr><th className="p-2">Data</th><th className="p-2">Paciente</th><th className="p-2">Tipo</th><th className="p-2">Duração</th><th className="p-2">Profissional</th><th className="p-2">Status</th></tr>
-                    </thead>
-                    <tbody>
-                      {appointmentList.map((a) => (
-                        <tr key={a.id} className="border-t">
-                          <td className="p-2">{new Date(a.scheduledAt).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}</td>
-                          <td className="p-2">{a.contactName ?? "Paciente"}</td>
-                          <td className="p-2">{TYPE_LABELS[a.type] ?? a.type}</td>
-                          <td className="p-2">{a.durationMinutes} min</td>
-                          <td className="p-2">{a.doctorName ?? "—"}</td>
-                          <td className="p-2"><span className={pill}>{STATUS_LABELS[a.status] ?? a.status}</span></td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                <div className="mt-3 space-y-4">
+                  {dayGroups.map((group) => (
+                    <div key={group.key} className="overflow-hidden rounded-xl border">
+                      <div className="flex flex-wrap items-center justify-between gap-2 bg-muted/40 px-3 py-2">
+                        <h4 className="text-sm font-semibold capitalize">{group.label}</h4>
+                        <span className={pill}>
+                          {group.items.length} {group.items.length === 1 ? "consulta" : "consultas"}
+                        </span>
+                      </div>
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-sm">
+                          <thead className="text-left text-xs text-muted-foreground">
+                            <tr>
+                              <th className="p-2">Horário</th>
+                              <th className="p-2">Paciente</th>
+                              <th className="p-2">Tipo</th>
+                              <th className="p-2">Duração</th>
+                              <th className="p-2">Profissional</th>
+                              <th className="p-2">Status</th>
+                              <th className="p-2">Ações rápidas</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {group.items.map((a) => (
+                              <tr key={a.id} className="border-t align-top">
+                                <td className="p-2 font-medium whitespace-nowrap">{new Date(a.scheduledAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</td>
+                                <td className="p-2">{a.contactName ?? "Paciente"}</td>
+                                <td className="p-2">{TYPE_LABELS[a.type] ?? a.type}</td>
+                                <td className="p-2 whitespace-nowrap">{a.durationMinutes} min</td>
+                                <td className="p-2">{a.doctorName ?? "—"}</td>
+                                <td className="p-2">
+                                  <span className={cn("rounded-md px-2 py-0.5 text-xs font-medium", STATUS_CLASS[a.status] ?? "bg-muted text-muted-foreground")}>
+                                    {STATUS_LABELS[a.status] ?? a.status}
+                                  </span>
+                                </td>
+                                <td className="p-2">
+                                  <AppointmentStatusActions appointmentId={a.id} status={a.status} />
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  ))}
                 </div>
               )}
             </section>

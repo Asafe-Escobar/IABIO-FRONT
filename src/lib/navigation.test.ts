@@ -6,11 +6,11 @@ const hrefs = (role: Parameters<typeof navItemsFor>[0]) => navItemsFor(role).map
 
 describe("navigation by role", () => {
   it("agents see the service screens only", () => {
-    expect(hrefs("agent")).toEqual(["/inbox", "/agenda", "/pipeline", "/leads", "/patients", "/messages"]);
+    expect(hrefs("agent")).toEqual(["/dashboard", "/inbox", "/agenda", "/pipeline", "/leads", "/patients", "/messages"]);
   });
 
   it("managers also see agent, numbers, campaigns and reports, not users", () => {
-    expect(hrefs("manager")).toEqual(["/inbox", "/agenda", "/pipeline", "/leads", "/patients", "/agent", "/numbers", "/campaigns", "/reports", "/messages", "/ai-chat"]);
+    expect(hrefs("manager")).toEqual(["/dashboard", "/inbox", "/agenda", "/pipeline", "/leads", "/patients", "/agent", "/numbers", "/campaigns", "/reports", "/messages", "/ai-chat"]);
   });
 
   it("admins also see users and everything the doctor and the reception have", () => {
@@ -24,8 +24,9 @@ describe("navigation by role", () => {
   });
 
   it("keeps clinical and patient sectors in their own portal", () => {
-    expect(hrefs("doctor")).toEqual(["/clinical", "/patients", "/messages"]);
+    expect(hrefs("doctor")).toEqual(["/dashboard", "/clinical", "/patients", "/messages"]);
     expect(hrefs("patient")).toEqual(["/portal"]);
+    expect(hrefs("agent")[0]).toBe("/dashboard");
     expect(canAccess("agent", "/clinical")).toBe(false);
     expect(canAccess("doctor", "/inbox")).toBe(false);
     expect(canAccess("doctor", "/clinical/paciente-1")).toBe(true);

@@ -25,11 +25,11 @@ async function fillAndSubmit(email: string, password: string) {
 }
 
 describe("login flow", () => {
-  it("signs in, stores the session and goes to the inbox", async () => {
+  it("signs in, stores the session and goes to the day panel", async () => {
     renderWithProviders(<LoginScreen />);
     await fillAndSubmit("Admin@IABIO.dev", "iabio123");
 
-    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/inbox"));
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/dashboard"));
     const session = getSessionSnapshot();
     expect(session?.user.email).toBe("admin@iabio.dev");
     expect(session?.user.role).toBe("admin");
@@ -97,9 +97,9 @@ describe("login flow", () => {
     expect(screen.queryByText(/Sua sessão expirou/)).not.toBeInTheDocument();
   });
 
-  it("redirects an already signed-in user to the inbox", async () => {
+  it("redirects an already signed-in user to the day panel", async () => {
     signIn("agent");
     renderWithProviders(<LoginScreen />);
-    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/inbox"));
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/dashboard"));
   });
 });

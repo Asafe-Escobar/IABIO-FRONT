@@ -25,14 +25,20 @@ function printArea(): HTMLElement {
 
 describe("sector hierarchy (navigation)", () => {
   it("gives each sector only its own portal", () => {
-    expect(navItemsFor("doctor").map((i) => i.href)).toEqual(["/clinical", "/patients", "/messages"]);
+    expect(navItemsFor("doctor").map((i) => i.href)).toEqual(["/dashboard", "/clinical", "/patients", "/messages"]);
     expect(navItemsFor("patient").map((i) => i.href)).toEqual(["/portal"]);
     const reception = navItemsFor("agent").map((i) => i.href);
+    expect(reception[0]).toBe("/dashboard");
     expect(reception).toContain("/inbox");
     expect(reception).toContain("/agenda");
     expect(reception).not.toContain("/clinical");
     expect(reception).not.toContain("/portal");
-    expect(homePathFor({ kind: "user", id: "u", tenantId: "t", name: "n", email: "e", role: "doctor", online: true, active: true, mustChangePassword: false, lastLoginAt: null, createdAt: "", activeTenant: null })).toBe("/clinical");
+    const baseUser = { kind: "user" as const, id: "u", tenantId: "t", name: "n", email: "e", online: true, active: true, mustChangePassword: false, lastLoginAt: null, createdAt: "", activeTenant: null };
+    expect(homePathFor({ ...baseUser, role: "doctor" })).toBe("/dashboard");
+    expect(homePathFor({ ...baseUser, role: "admin" })).toBe("/dashboard");
+    expect(homePathFor({ ...baseUser, role: "manager" })).toBe("/dashboard");
+    expect(homePathFor({ ...baseUser, role: "agent" })).toBe("/dashboard");
+    expect(homePathFor({ ...baseUser, role: "patient" })).toBe("/portal");
     expect(ROLE_LABELS.doctor).toBe("Médico");
     expect(ROLE_LABELS.patient).toBe("Paciente");
   });

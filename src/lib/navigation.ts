@@ -6,6 +6,7 @@ import {
   HeartPulseIcon,
   InboxIcon,
   KanbanSquareIcon,
+  LayoutDashboardIcon,
   MegaphoneIcon,
   MessageSquareIcon,
   PhoneIcon,
@@ -35,9 +36,12 @@ const CLINICAL: readonly UserRole[] = ["doctor", "admin"];
 const PATIENTS: readonly UserRole[] = ["patient"];
 const CARE_TEAM: readonly UserRole[] = ["admin", "manager", "agent", "doctor"];
 const PATIENT_REGISTER: readonly UserRole[] = ["admin", "manager", "agent", "doctor"];
+/** Every tenant user except the patient portal: the day panel is the landing page. */
+const TENANT_ROLES: readonly UserRole[] = ["admin", "manager", "agent", "doctor"];
 
-/** Menu from docs/design (Inbox … Números WhatsApp | Campanhas, Relatórios) + admin-only Usuários. */
+/** Menu: Painel first, then the role sectors and the management/clinical screens. */
 export const NAV_ITEMS: readonly NavItem[] = [
+  { href: "/dashboard", label: "Painel", icon: LayoutDashboardIcon, roles: TENANT_ROLES, section: "main" },
   // Clinical CRM + PEP: each sector sees only its own portal (enforced by the API too).
   { href: "/clinical", label: "Consultório", icon: StethoscopeIcon, roles: CLINICAL, section: "main" },
   { href: "/portal", label: "Meu portal", icon: HeartPulseIcon, roles: PATIENTS, section: "main" },
@@ -56,7 +60,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { href: "/settings", label: "Configuração", icon: SettingsIcon, roles: ADMINS, section: "secondary" },
 ];
 
-export const HOME_PATH = "/inbox";
+export const HOME_PATH = "/dashboard";
 export const PLATFORM_HOME_PATH = "/platform";
 
 /** Super admin only (any tenant or none). */
@@ -75,7 +79,6 @@ export function navItemsForSession(user: SessionUser): NavItem[] {
 
 export function homePathFor(user: SessionUser): string {
   if (!user.role) return PLATFORM_HOME_PATH;
-  if (user.role === "doctor") return "/clinical";
   if (user.role === "patient") return "/portal";
   return HOME_PATH;
 }

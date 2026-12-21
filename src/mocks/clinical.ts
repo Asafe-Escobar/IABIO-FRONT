@@ -26,6 +26,12 @@ const EXAM_MIME_TYPES = ["application/pdf", "image/png", "image/jpeg", "image/we
 const EXAM_FILE_MAX_BYTES = 10 * 1024 * 1024;
 
 const iso = (daysAgo = 0) => new Date(Date.now() - daysAgo * 86_400_000).toISOString();
+const atLocalTime = (hours: number, minutes: number, dayOffset = 0) => {
+  const date = new Date();
+  date.setDate(date.getDate() + dayOffset);
+  date.setHours(hours, minutes, 0, 0);
+  return date.toISOString();
+};
 const newId = () => crypto.randomUUID();
 const PATIENT_ONE = "p-0001";
 const pdfBytes = { bytes: new Uint8Array([37, 80, 68, 70]), mimeType: "application/pdf" };
@@ -431,6 +437,8 @@ function seed(): ClinicalMockState {
       { id: "rep-2", patientContactId: PATIENT_ONE, doctorUserId: "3e0b4c5d-6f7a-4b8c-9d2e-3f4a5b6c7d8e", title: "Rascunho interno", summary: "Ainda não publicado.", focus90Days: null, status: "draft" as const, publishedAt: null, createdAt: iso(1) },
     ],
     appointments: [
+      { id: "ap-today-1", contactId: PATIENT_ONE, contactName: "Maria Souza", doctorUserId: "3e0b4c5d-6f7a-4b8c-9d2e-3f4a5b6c7d8e", doctorName: "Dra. Helena Médica", type: "return" as const, specialty: "Nutrição esportiva", scheduledAt: atLocalTime(10, 0), durationMinutes: 40, status: "confirmed" },
+      { id: "ap-today-2", contactId: "p-0003", contactName: "Ana Clara", doctorUserId: "3e0b4c5d-6f7a-4b8c-9d2e-3f4a5b6c7d8e", doctorName: "Dra. Helena Médica", type: "bioimpedance" as const, specialty: "Bioimpedância", scheduledAt: atLocalTime(15, 30), durationMinutes: 20, status: "scheduled" },
       { id: "ap-1", contactId: PATIENT_ONE, contactName: "Maria Souza", doctorUserId: "3e0b4c5d-6f7a-4b8c-9d2e-3f4a5b6c7d8e", doctorName: "Dra. Helena Médica", type: "return" as const, specialty: "Nutrição esportiva", scheduledAt: iso(-4), durationMinutes: 40, status: "scheduled" },
       { id: "ap-2", contactId: "p-0002", contactName: "João Lima", doctorUserId: "3e0b4c5d-6f7a-4b8c-9d2e-3f4a5b6c7d8e", doctorName: "Dra. Helena Médica", type: "first_visit" as const, specialty: "Nutrição esportiva", scheduledAt: iso(-1), durationMinutes: 90, status: "scheduled" },
     ],
@@ -1275,7 +1283,23 @@ export function createClinicalHandlers({ url, authenticate, errorBody }: Helpers
     }),
     http.get(url("/v1/appointments"), ({ request }) => {
       const g = guard(request, RECEPTION);
-      return g.error ?? HttpResponse.json({ items: [...clinicalDb.appointments].sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt)) });
+      if (g.error) return g.error;
+      const params = new URL(request.url).searchParams;
+      const from = params.get("from");
+      const to = params.get("to");
+      const doctorUserId = params.get("doctorUserId");
+      const contactId = params.get("contactId");
+      const items = clinicalDb.appointments
+        .filter((a) => {
+          const at = new Date(a.scheduledAt).getTime();
+          if (from && at < new Date(from).getTime()) return false;
+          if (to && at > new Date(to).getTime()) return false;
+          if (doctorUserId && a.doctorUserId !== doctorUserId) return false;
+          if (contactId && a.contactId !== contactId) return false;
+          return true;
+        })
+        .sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt));
+      return HttpResponse.json({ items });
     }),
     http.post(url("/v1/appointments"), async ({ request }) => {
       const g = guard(request, RECEPTION);
@@ -1283,7 +1307,19 @@ export function createClinicalHandlers({ url, authenticate, errorBody }: Helpers
       const body = (await request.json()) as { contactId: string; doctorUserId?: string; type: keyof typeof DURATIONS; specialty?: string; scheduledAt: string };
       const patient = clinicalDb.patients.find((p) => p.id === body.contactId);
       if (!patient) return HttpResponse.json(errorBody("NOT_FOUND", "Contato não encontrado"), { status: 404 });
-      const row = { id: newId(), contactId: body.contactId, contactName: patient.name, doctorUserId: body.doctorUserId ?? null, doctorName: DOCTORS.find((d) => d.id === body.doctorUserId)?.name ?? null, type: body.type, specialty: body.specialty ?? null, scheduledAt: body.scheduledAt, durationMinutes: DURATIONS[body.type], status: "scheduled" };
+      const durationMinutes = DURATIONS[body.type] ?? 30;
+      if (body.doctorUserId) {
+        const start = new Date(body.scheduledAt).getTime();
+        const end = start + durationMinutes * 60_000;
+        const conflict = clinicalDb.appointments.some((a) => {
+          if (a.doctorUserId !== body.doctorUserId || a.status === "cancelled") return false;
+          const otherStart = new Date(a.scheduledAt).getTime();
+          const otherEnd = otherStart + a.durationMinutes * 60_000;
+          return start < otherEnd && end > otherStart;
+        });
+        if (conflict) return HttpResponse.json(errorBody("CONFLICT", "Profissional já tem consulta nesse horário"), { status: 409 });
+      }
+      const row = { id: newId(), contactId: body.contactId, contactName: patient.name, doctorUserId: body.doctorUserId ?? null, doctorName: DOCTORS.find((d) => d.id === body.doctorUserId)?.name ?? null, type: body.type, specialty: body.specialty ?? null, scheduledAt: body.scheduledAt, durationMinutes, status: "scheduled" };
       clinicalDb.appointments.push(row);
       return HttpResponse.json(row, { status: 201 });
     }),
@@ -1292,7 +1328,23 @@ export function createClinicalHandlers({ url, authenticate, errorBody }: Helpers
       if (g.error) return g.error;
       const row = clinicalDb.appointments.find((a) => a.id === params.id);
       if (!row) return notFound();
-      Object.assign(row, (await request.json()) as Record<string, unknown>);
+      const body = (await request.json()) as Record<string, unknown>;
+      const nextDoctor = "doctorUserId" in body ? (body.doctorUserId as string | null) : row.doctorUserId;
+      const nextAt = typeof body.scheduledAt === "string" ? body.scheduledAt : row.scheduledAt;
+      const nextDuration = typeof body.durationMinutes === "number" ? body.durationMinutes : row.durationMinutes;
+      const nextStatus = typeof body.status === "string" ? body.status : row.status;
+      if (nextDoctor && nextStatus !== "cancelled") {
+        const start = new Date(nextAt).getTime();
+        const end = start + nextDuration * 60_000;
+        const conflict = clinicalDb.appointments.some((a) => {
+          if (a.id === row.id || a.doctorUserId !== nextDoctor || a.status === "cancelled") return false;
+          const otherStart = new Date(a.scheduledAt).getTime();
+          const otherEnd = otherStart + a.durationMinutes * 60_000;
+          return start < otherEnd && end > otherStart;
+        });
+        if (conflict) return HttpResponse.json(errorBody("CONFLICT", "Profissional já tem consulta nesse horário"), { status: 409 });
+      }
+      Object.assign(row, body);
       return HttpResponse.json(row);
     }),
     http.get(url("/v1/waitlist"), ({ request }) => {
