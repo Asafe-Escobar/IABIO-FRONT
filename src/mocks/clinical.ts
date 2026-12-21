@@ -618,13 +618,21 @@ export function createClinicalHandlers({ url, authenticate, errorBody }: Helpers
       const attachment = body?.attachmentId ? attachments.find((a) => a.id === body.attachmentId) : attachments[attachments.length - 1];
       if (body?.attachmentId && !attachment) return HttpResponse.json(errorBody("NOT_FOUND", "Anexo não encontrado"), { status: 404 });
       if (!attachment) return HttpResponse.json(errorBody("UNPROCESSABLE", "Exame sem anexo para extração por IA"), { status: 422 });
-      const analytes = [
-        { name: "ferritina", label: "Ferritina", value: 45, unit: "ng/mL", referenceMin: 15, referenceMax: 150, targetMin: 50, targetMax: 200, confidence: 0.92 },
-        { name: "vitamina_d", label: "Vitamina D", value: 35, unit: "ng/mL", referenceMin: 30, referenceMax: 100, targetMin: 40, targetMax: 60, confidence: 0.88 },
-      ];
-      const notes = "Extração simulada de teste";
+      const emptyExtraction = /vazio|sem-analito/i.test(attachment.fileName);
+      const analytes = emptyExtraction
+        ? []
+        : [
+            { name: "ferritina", label: "Ferritina", value: 45, unit: "ng/mL", referenceMin: 15, referenceMax: 150, targetMin: 50, targetMax: 200, confidence: 0.92 },
+            { name: "vitamina_d", label: "Vitamina D", value: 35, unit: "ng/mL", referenceMin: 30, referenceMax: 100, targetMin: 40, targetMax: 60, confidence: 0.88 },
+          ];
+      const notes = emptyExtraction ? null : "Extração simulada de teste";
       const apply = body?.apply === true;
       if (apply) {
+        // Same idempotency rules as the API: empty extraction → 422; already reviewed/has analytes → 409.
+        if (analytes.length === 0) return HttpResponse.json(errorBody("UNPROCESSABLE", "Nenhum analito extraído"), { status: 422 });
+        if (exam.status === "reviewed" || exam.analytes.length > 0) {
+          return HttpResponse.json(errorBody("CONFLICT", "Exame já possui analitos; descarte a extração ou use um exame novo"), { status: 409 });
+        }
         const created = analytes.map((a) => ({
           id: newId(),
           name: a.name,
@@ -663,7 +671,7 @@ export function createClinicalHandlers({ url, authenticate, errorBody }: Helpers
             body: d.body,
             issuedAt: d.issuedAt,
             issuerName: doctor?.name ?? "",
-            specialty: doctor?.specialty ?? "physician",
+            specialty: doctor?.specialty ?? null,
             verificationCode: d.verificationCode,
             status: d.status,
           };

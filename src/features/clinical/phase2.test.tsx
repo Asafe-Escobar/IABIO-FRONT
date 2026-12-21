@@ -33,16 +33,25 @@ async function openClinical() {
 }
 
 describe("exam AI vision extraction", () => {
-  it("previews extracted analytes, discards a preview and applies analytes to the exam", async () => {
+  it("previews extracted analytes, discards a preview and applies analytes to a fresh pending exam", async () => {
+    clinicalDb.exams.unshift({
+      id: "e-ai",
+      patientContactId: "p-0001",
+      collectedAt: new Date().toISOString(),
+      labName: "Lab IA",
+      source: "manual",
+      status: "pending_review",
+      analytes: [],
+      attachments: [{ id: "att-ai", fileName: "hemograma-ia.pdf", mimeType: "application/pdf", sizeBytes: 12, createdAt: new Date().toISOString() }],
+    });
     const user = await openClinical();
     await user.click(screen.getByRole("tab", { name: "Exames" }));
-    expect(await screen.findByRole("button", { name: "hemograma.pdf" })).toBeInTheDocument();
-    const aiButton = screen.getByRole("button", { name: "Ler com IA" });
+    const aiCard = () => screen.getByText(/^Lab IA ·/).closest("article")!;
+    const aiButton = await within(aiCard()).findByRole("button", { name: "Ler com IA" });
 
     // preview only (does not change the exam yet)
-    const before = clinicalDb.exams.find((e) => e.id === "e-1")!.analytes.length;
     await user.click(aiButton);
-    const preview = (await screen.findByText("Prévia da extração por IA")).closest("section")!;
+    const preview = (await within(aiCard()).findByText("Prévia da extração por IA")).closest("section")!;
     expect(within(preview).getByText("Ferritina")).toBeInTheDocument();
     expect(within(preview).getByText("45 ng/mL")).toBeInTheDocument();
     expect(within(preview).getByText("15–150")).toBeInTheDocument();
@@ -53,23 +62,72 @@ describe("exam AI vision extraction", () => {
     expect(within(preview).getByText("88%")).toBeInTheDocument();
     expect(within(preview).getByText(/Extração simulada de teste/)).toBeInTheDocument();
     expect(within(preview).getByText("2 analito(s) encontrado(s) no anexo. Revise os valores e faixas antes de aplicar ao exame.")).toBeInTheDocument();
-    expect(clinicalDb.exams.find((e) => e.id === "e-1")!.analytes).toHaveLength(before);
+    expect(clinicalDb.exams.find((e) => e.id === "e-ai")!.analytes).toHaveLength(0);
 
     // discard clears the preview without changing the exam
     await user.click(within(preview).getByRole("button", { name: "Descartar" }));
-    expect(screen.queryByText("Prévia da extração por IA")).not.toBeInTheDocument();
-    expect(clinicalDb.exams.find((e) => e.id === "e-1")!.analytes).toHaveLength(before);
+    expect(within(aiCard()).queryByText("Prévia da extração por IA")).not.toBeInTheDocument();
+    expect(clinicalDb.exams.find((e) => e.id === "e-ai")!.analytes).toHaveLength(0);
 
     // extract again and apply (calls the endpoint again with attachmentId + apply: true)
-    await user.click(screen.getByRole("button", { name: "Ler com IA" }));
-    const previewAgain = (await screen.findByText("Prévia da extração por IA")).closest("section")!;
+    await user.click(within(aiCard()).getByRole("button", { name: "Ler com IA" }));
+    const previewAgain = (await within(aiCard()).findByText("Prévia da extração por IA")).closest("section")!;
     await user.click(within(previewAgain).getByRole("button", { name: "Aplicar ao exame" }));
-    await waitFor(() => expect(clinicalDb.exams.find((e) => e.id === "e-1")!.analytes).toHaveLength(before + 2));
-    const exam = clinicalDb.exams.find((e) => e.id === "e-1")!;
-    expect(exam.analytes[before]).toMatchObject({ name: "ferritina", label: "Ferritina", value: 45, unit: "ng/mL", status: "below_target" });
+    await waitFor(() => expect(clinicalDb.exams.find((e) => e.id === "e-ai")!.analytes).toHaveLength(2));
+    const exam = clinicalDb.exams.find((e) => e.id === "e-ai")!;
+    expect(exam.analytes[0]).toMatchObject({ name: "ferritina", label: "Ferritina", value: 45, unit: "ng/mL", status: "below_target" });
     expect(exam.status).toBe("reviewed");
-    await waitFor(() => expect(screen.queryByText("Prévia da extração por IA")).not.toBeInTheDocument());
-    expect(await screen.findByText("45 ng/mL")).toBeInTheDocument();
+    await waitFor(() => expect(within(aiCard()).queryByText("Prévia da extração por IA")).not.toBeInTheDocument());
+    expect(await within(aiCard()).findByText("45 ng/mL")).toBeInTheDocument();
+  });
+
+  it("handles 409 (exam already has analytes) on apply with a friendly state and refreshes the exams", async () => {
+    const user = await openClinical();
+    await user.click(screen.getByRole("tab", { name: "Exames" }));
+    await screen.findByRole("button", { name: "hemograma.pdf" });
+    const examCard = () => screen.getByText(/^Lab Central ·/).closest("article")!;
+
+    // seeded exam e-1 is already reviewed and has analytes → preview works, apply returns 409
+    await user.click(within(examCard()).getByRole("button", { name: "Ler com IA" }));
+    const preview = (await within(examCard()).findByText("Prévia da extração por IA")).closest("section")!;
+    // simulate a concurrent change in the exam while the preview is open
+    clinicalDb.exams.find((e) => e.id === "e-1")!.analytes.push({ id: "a-new", name: "marcador", label: "Marcador", value: 99, unit: "ng/mL", status: "in_target", critical: false });
+    await user.click(within(preview).getByRole("button", { name: "Aplicar ao exame" }));
+
+    expect(await within(examCard()).findByText("Não foi possível aplicar a extração ao exame")).toBeInTheDocument();
+    expect(within(examCard()).getByText("Exame já possui analitos; descarte a extração ou use um exame novo")).toBeInTheDocument();
+    expect(within(examCard()).queryByText("Prévia da extração por IA")).not.toBeInTheDocument();
+    // exams were refreshed after the error, so the new analyte is visible
+    expect(await within(examCard()).findByText("99 ng/mL")).toBeInTheDocument();
+    expect(clinicalDb.exams.find((e) => e.id === "e-1")!.analytes).toHaveLength(3);
+  });
+
+  it("handles 422 (no extracted analytes) on apply with a friendly state", async () => {
+    clinicalDb.exams.unshift({
+      id: "e-empty",
+      patientContactId: "p-0001",
+      collectedAt: new Date().toISOString(),
+      labName: "Lab Vazio",
+      source: "manual",
+      status: "pending_review",
+      analytes: [],
+      attachments: [{ id: "att-empty", fileName: "laudo-vazio.pdf", mimeType: "application/pdf", sizeBytes: 10, createdAt: new Date().toISOString() }],
+    });
+    const user = await openClinical();
+    await user.click(screen.getByRole("tab", { name: "Exames" }));
+    const emptyCard = () => screen.getByText(/^Lab Vazio ·/).closest("article")!;
+    await user.click(await within(emptyCard()).findByRole("button", { name: "Ler com IA" }));
+
+    const preview = (await within(emptyCard()).findByText("Prévia da extração por IA")).closest("section")!;
+    expect(within(preview).getByText("Nenhum analito reconhecido neste anexo.")).toBeInTheDocument();
+    await user.click(within(preview).getByRole("button", { name: "Aplicar ao exame" }));
+
+    expect(await within(emptyCard()).findByText("Não foi possível aplicar a extração ao exame")).toBeInTheDocument();
+    expect(within(emptyCard()).getByText("Nenhum analito extraído")).toBeInTheDocument();
+    expect(within(emptyCard()).queryByText("Prévia da extração por IA")).not.toBeInTheDocument();
+    const exam = clinicalDb.exams.find((e) => e.id === "e-empty")!;
+    expect(exam.analytes).toHaveLength(0);
+    expect(exam.status).toBe("pending_review");
   });
 
   it("shows friendly errors for 422 (no attachment) and 503 (AI unavailable)", async () => {
@@ -256,6 +314,39 @@ describe("patient portal documents", () => {
     expect(within(area).getByText("Orientações")).toBeInTheDocument();
     expect(within(area).getByText("Jejum de 8 horas")).toBeInTheDocument();
     expect(within(area).getByRole("img", { name: "QR code de verificação do documento code-exam" })).toBeInTheDocument();
+    print.mockRestore();
+  });
+
+  it("renders documents with null specialty without showing null/undefined in the card or print", async () => {
+    const print = vi.spyOn(window, "print").mockImplementation(() => {});
+    clinicalDb.clinicalDocuments.push({
+      id: "doc-nospec",
+      patientContactId: "p-0001",
+      doctorUserId: "admin-without-specialty",
+      kind: "attendance_declaration",
+      title: "Declaração sem especialidade",
+      body: { text: "Comparecimento confirmado." },
+      status: "issued",
+      issuedAt: new Date().toISOString(),
+      verificationCode: "code-nospec",
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    });
+    signIn("patient");
+    nav.pathname = "/portal";
+    renderWithProviders(<PatientPortalPage />);
+    const user = userEvent.setup();
+
+    const card = (await screen.findByText("code-nospec")).closest("article")!;
+    expect(within(card).getByText("Equipe clínica")).toBeInTheDocument();
+    expect(card.textContent).not.toMatch(/null|undefined/);
+
+    await user.click(within(card).getByRole("button", { name: "Imprimir / Salvar PDF" }));
+    await waitFor(() => expect(print).toHaveBeenCalledTimes(1));
+    const area = printArea();
+    expect(within(area).getByText(/Profissional: Equipe clínica/)).toBeInTheDocument();
+    expect(within(area).getByText("Comparecimento confirmado.")).toBeInTheDocument();
+    expect(area.textContent).not.toMatch(/null|undefined/);
     print.mockRestore();
   });
 

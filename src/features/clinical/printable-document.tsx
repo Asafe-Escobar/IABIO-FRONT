@@ -93,7 +93,7 @@ export interface ClinicalDocumentPrintData {
   issuedAt: string;
   status: "issued" | "cancelled";
   issuerName: string;
-  issuerSpecialty: string;
+  issuerSpecialty: string | null;
   verificationCode: string;
   verificationUrl: string;
   qrDataUrl: string | null;
@@ -504,7 +504,8 @@ function ClinicalDocumentDocument({ data }: { data: ClinicalDocumentPrintData })
           <>
             <p>Emitido em: {formatDateTime(data.issuedAt)}</p>
             <p>
-              Profissional: {data.issuerName} · {DOC_SPECIALTY_LABELS[data.issuerSpecialty] ?? data.issuerSpecialty}
+              Profissional: {data.issuerName || "Equipe clínica"}
+              {data.issuerSpecialty ? ` · ${DOC_SPECIALTY_LABELS[data.issuerSpecialty] ?? data.issuerSpecialty}` : ""}
             </p>
           </>
         }

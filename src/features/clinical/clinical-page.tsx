@@ -395,7 +395,7 @@ function ExamsSection({ pid }: { pid: string }) {
   const [form, setForm] = useState({ collectedAt: new Date().toISOString().slice(0, 10), labName: "", name: "", value: "", unit: "", referenceMin: "", referenceMax: "", targetMin: "", targetMax: "" });
   const [file, setFile] = useState<File | null>(null);
   const [extraction, setExtraction] = useState<{ examId: string; data: ExamExtraction } | null>(null);
-  const [aiError, setAiError] = useState<{ examId: string; message: string } | null>(null);
+  const [aiError, setAiError] = useState<{ examId: string; title: string; message: string } | null>(null);
   const extract = useMutation({
     mutationFn: (vars: { examId: string; attachmentId?: string; apply?: boolean }) =>
       unwrap(
@@ -420,7 +420,15 @@ function ExamsSection({ pid }: { pid: string }) {
     onError: (e, vars) => {
       const message = e instanceof ApiError ? actionErrorMessage(e) : e instanceof Error ? e.message : actionErrorMessage(e);
       setExtraction(null);
-      setAiError({ examId: vars.examId, message });
+      if (vars.apply) {
+        // 409 (already has analytes) and 422 (nothing extracted) are recoverable: refresh the exam list
+        // so the UI reflects the current analytes/status, and show a friendly toast + inline state.
+        setAiError({ examId: vars.examId, title: "Não foi possível aplicar a extração ao exame", message });
+        invalidate();
+        toast.error("Não foi possível aplicar os analitos ao exame", { description: message });
+      } else {
+        setAiError({ examId: vars.examId, title: "Não foi possível ler o exame com IA", message });
+      }
     },
   });
   const rangeLabel = (min: number | null, max: number | null) => (min != null || max != null ? `${min ?? "…"}–${max ?? "…"}` : "—");
@@ -570,11 +578,7 @@ function ExamsSection({ pid }: { pid: string }) {
               </div>
             ) : null}
             {aiError?.examId === exam.id ? (
-              <ErrorState
-                title="Não foi possível ler o exame com IA"
-                description={aiError.message}
-                className="mt-3 py-5"
-              />
+              <ErrorState title={aiError.title} description={aiError.message} className="mt-3 py-5" />
             ) : null}
             {extraction?.examId === exam.id ? (
               <section aria-label="Prévia da extração por IA" className="mt-4 rounded-xl border border-ai-border bg-ai-summary p-4">

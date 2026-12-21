@@ -273,7 +273,8 @@ function PatientDocumentCard({ document: doc, patientName }: { document: Patient
         <div>
           <dt className="font-semibold uppercase tracking-wide">Emissor</dt>
           <dd className="mt-0.5 text-foreground">
-            {doc.issuerName || "Equipe clínica"} · {SPECIALTY_LABELS[doc.specialty] ?? doc.specialty}
+            {doc.issuerName || "Equipe clínica"}
+            {doc.specialty ? ` · ${SPECIALTY_LABELS[doc.specialty] ?? doc.specialty}` : ""}
           </dd>
         </div>
         <div className="sm:col-span-2">

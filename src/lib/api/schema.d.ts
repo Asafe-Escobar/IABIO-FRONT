@@ -15524,8 +15524,7 @@ export interface paths {
                                 /** Format: date-time */
                                 issuedAt: string;
                                 issuerName: string;
-                                /** @enum {string} */
-                                specialty: "physician" | "nutritionist" | "nurse" | "physiotherapist";
+                                specialty: ("physician" | "nutritionist" | "nurse" | "physiotherapist") | null;
                                 verificationCode: string;
                                 /** @enum {string} */
                                 status: "issued" | "cancelled";
