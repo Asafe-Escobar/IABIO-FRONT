@@ -27,3 +27,5 @@ export type LoginRequest =
   paths["/v1/auth/login"]["post"]["requestBody"]["content"]["application/json"];
 export type LoginResponse =
   paths["/v1/auth/login"]["post"]["responses"][200]["content"]["application/json"];
+
+export type ReportOverview = paths["/v1/reports/overview"]["get"]["responses"][200]["content"]["application/json"];

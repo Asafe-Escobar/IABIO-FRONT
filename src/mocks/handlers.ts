@@ -1,7 +1,7 @@
 import { HttpResponse, http } from "msw";
 
 import { decodeAccessToken, isTokenExpired } from "@/lib/auth/jwt";
-import type { ErrorResponse, KnowledgeDoc, LoginResponse, Message, Opportunity, OpportunityDetail, User } from "@/lib/api/types";
+import type { ErrorResponse, KnowledgeDoc, Message, Opportunity, OpportunityDetail, User } from "@/lib/api/types";
 import type { paths } from "@/lib/api/schema";
 import { env } from "@/lib/env";
 
@@ -18,7 +18,6 @@ type OpportunityPage = paths["/v1/opportunities"]["get"]["responses"][200]["cont
 
 type HealthResponse = paths["/health"]["get"]["responses"][200]["content"]["application/json"];
 type PresenceBody = paths["/v1/auth/me/presence"]["put"]["requestBody"]["content"]["application/json"];
-type PresenceResponse = paths["/v1/auth/me/presence"]["put"]["responses"][200]["content"]["application/json"];
 
 let requestCounter = 0;
 

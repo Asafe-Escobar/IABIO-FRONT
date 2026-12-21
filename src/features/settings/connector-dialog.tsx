@@ -31,7 +31,8 @@ function fromText(field: ConfigField, text: string): unknown {
   const trimmed = text.trim();
   if (field.type === "number") return trimmed === "" ? null : Number(trimmed);
   if (field.type === "list") return trimmed ? trimmed.split(",").map((item) => item.trim()).filter(Boolean) : [];
-  return trimmed === "" ? undefined : trimmed;
+  if (trimmed === "") return field.clearable ? null : undefined;
+  return trimmed;
 }
 
 function ConnectorForm({ integration, onDone }: { integration: Integration; onDone: () => void }) {

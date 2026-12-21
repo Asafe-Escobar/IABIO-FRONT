@@ -4,6 +4,7 @@ import type { components } from "@/lib/api/schema";
 import type { ErrorResponse, User } from "@/lib/api/types";
 
 import { MOCK_FORM } from "./agent-db";
+import { mockReportOverview } from "./reports";
 import { mockDb, mockId } from "./db";
 
 type S = components["schemas"];
@@ -442,6 +443,17 @@ export function createAgentHandlers({ url, authenticate, errorBody }: Helpers) {
       };
       mockDb.knowledgeDocs.unshift(doc);
       return HttpResponse.json(doc, { status: 201 });
+    }),
+    http.get(url("/v1/reports/overview"), ({ request }) => {
+      const denied = deny(request, MANAGERS);
+      if (denied) return denied;
+      const params = new URL(request.url).searchParams;
+      const from = params.get("from");
+      const to = params.get("to");
+      if (!from || !to || Number.isNaN(Date.parse(from)) || Number.isNaN(Date.parse(to)) || Date.parse(from) >= Date.parse(to)) {
+        return HttpResponse.json(errorBody("UNPROCESSABLE", "Período inválido: use datas ISO 8601 em from/to"), { status: 422 });
+      }
+      return HttpResponse.json(mockReportOverview(from, to));
     }),
   ];
 }
