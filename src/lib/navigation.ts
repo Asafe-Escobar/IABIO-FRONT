@@ -34,6 +34,7 @@ const RECEPTION: readonly UserRole[] = ["admin", "manager", "agent"];
 const CLINICAL: readonly UserRole[] = ["doctor", "admin"];
 const PATIENTS: readonly UserRole[] = ["patient"];
 const CARE_TEAM: readonly UserRole[] = ["admin", "manager", "agent", "doctor"];
+const PATIENT_REGISTER: readonly UserRole[] = ["admin", "manager", "agent", "doctor"];
 
 /** Menu from docs/design (Inbox … Números WhatsApp | Campanhas, Relatórios) + admin-only Usuários. */
 export const NAV_ITEMS: readonly NavItem[] = [
@@ -44,6 +45,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { href: "/agenda", label: "Agenda", icon: CalendarDaysIcon, roles: RECEPTION, section: "main" },
   { href: "/pipeline", label: "Pipeline", icon: KanbanSquareIcon, roles: RECEPTION, section: "main" },
   { href: "/leads", label: "Leads", icon: UsersIcon, roles: RECEPTION, section: "main" },
+  { href: "/patients", label: "Pacientes", icon: UsersIcon, roles: PATIENT_REGISTER, section: "main" },
   { href: "/agent", label: "Agente de IA", icon: BotIcon, roles: MANAGERS, section: "main" },
   { href: "/numbers", label: "Números WhatsApp", icon: PhoneIcon, roles: MANAGERS, section: "main" },
   { href: "/campaigns", label: "Campanhas", icon: MegaphoneIcon, roles: MANAGERS, section: "secondary" },

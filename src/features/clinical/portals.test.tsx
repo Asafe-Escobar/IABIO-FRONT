@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
@@ -18,7 +18,7 @@ vi.mock("next/navigation", () => ({
 
 describe("sector hierarchy (navigation)", () => {
   it("gives each sector only its own portal", () => {
-    expect(navItemsFor("doctor").map((i) => i.href)).toEqual(["/clinical", "/messages"]);
+    expect(navItemsFor("doctor").map((i) => i.href)).toEqual(["/clinical", "/patients", "/messages"]);
     expect(navItemsFor("patient").map((i) => i.href)).toEqual(["/portal"]);
     const reception = navItemsFor("agent").map((i) => i.href);
     expect(reception).toContain("/inbox");
@@ -106,11 +106,21 @@ describe("doctor portal (clinical sector)", () => {
     const user = userEvent.setup();
     await screen.findByText("Cansaço à tarde e sono ruim.");
     expect(screen.getByText("Dra. Helena Médica · Médico(a)")).toBeInTheDocument();
-    await user.click(screen.getByRole("tab", { name: "Análise IA" }));
-    expect(await screen.findByText(/Evolução de Maria Souza: peso em queda/)).toBeInTheDocument();
-    expect(await screen.findByText("Nenhuma análise gerada ainda")).toBeInTheDocument();
+    await user.click(screen.getByRole("tab", { name: "Evolução" }));
+    // The AI reading appears both in the latest-reading card and in the timeline.
+    expect((await screen.findAllByText(/Evolução de Maria Souza: peso em queda/)).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText("Prontuário SOAP (validado)")).length).toBeGreaterThan(0);
+    // timeline filter narrows the trail to one event type
+    await user.selectOptions(screen.getByLabelText("Filtrar linha do tempo"), "exam");
+    expect(await screen.findByText("Exame · Lab Central")).toBeInTheDocument();
+    expect(screen.getByText(/1 anexo\(s\)/)).toBeInTheDocument();
+    expect(screen.queryByText("Prontuário SOAP (validado)")).not.toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText("Filtrar linha do tempo"), "all");
+    expect((await screen.findAllByText("Prontuário SOAP (validado)")).length).toBeGreaterThan(0);
     await user.click(screen.getByRole("button", { name: "Gerar leitura de evolução agora" }));
     expect(await screen.findByText(/Leitura de evolução gerada agora para Maria Souza/)).toBeInTheDocument();
+    await user.click(screen.getByRole("tab", { name: "Análise IA" }));
+    expect(await screen.findByText("Nenhuma análise gerada ainda")).toBeInTheDocument();
     await user.type(screen.getByLabelText("Foco da análise"), "Correlacionar sono e exames");
     await user.click(screen.getByRole("button", { name: "Analisar com IA" }));
     expect(await screen.findByText(/Resumo integrado de Maria Souza/)).toBeInTheDocument();
@@ -118,6 +128,44 @@ describe("doctor portal (clinical sector)", () => {
     expect(screen.getByText(/Atenção: Ferritina 32 ng\/mL/)).toBeInTheDocument();
     expect(screen.getByText("Perguntas para a próxima consulta")).toBeInTheDocument();
     expect(clinicalDb.aiAnalyses).toHaveLength(1);
+  });
+
+  it("attaches a document/photo to an exam and opens a private attachment", async () => {
+    signIn("doctor");
+    nav.pathname = "/clinical";
+    const open = vi.spyOn(window, "open").mockImplementation(() => null);
+    Object.defineProperty(URL, "createObjectURL", { configurable: true, value: vi.fn(() => "blob:mock-attachment") });
+    Object.defineProperty(URL, "revokeObjectURL", { configurable: true, value: vi.fn() });
+    renderWithProviders(<ClinicalPage />);
+    const user = userEvent.setup();
+
+    await screen.findByText("Cansaço à tarde e sono ruim.");
+    await user.click(screen.getByRole("tab", { name: "Exames" }));
+    expect(await screen.findByRole("button", { name: "hemograma.pdf" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "hemograma.pdf" }));
+    await waitFor(() => expect(open).toHaveBeenCalledWith("blob:mock-attachment", "_blank", "noopener"));
+
+    // attach a file to the existing exam
+    await user.upload(screen.getByLabelText("Anexar arquivo ao exame"), new File(["%PDF-1.4"], "novo-exame.pdf", { type: "application/pdf" }));
+    expect(await screen.findByRole("button", { name: "novo-exame.pdf" })).toBeInTheDocument();
+
+    // register an exam with only a photo (analytes are optional)
+    const before = clinicalDb.exams.length;
+    await user.upload(screen.getByLabelText(/Documento ou foto/), new File(["foto"], "bioimpedancia.jpg", { type: "image/jpeg" }));
+    await user.click(screen.getByRole("button", { name: "Registrar exame" }));
+    await waitFor(() => expect(clinicalDb.exams).toHaveLength(before + 1));
+    await waitFor(() => expect(clinicalDb.exams[0]?.attachments?.[0]?.fileName).toBe("bioimpedancia.jpg"));
+    expect(await screen.findAllByRole("button", { name: "bioimpedancia.jpg" })).not.toHaveLength(0);
+
+    // unsupported format is rejected before creating an exam
+    const count = clinicalDb.exams.length;
+    fireEvent.change(screen.getByLabelText(/Documento ou foto/), { target: { files: [new File(["texto"], "laudo.txt", { type: "text/plain" })] } });
+    const register = screen.getByRole("button", { name: "Registrar exame" });
+    await waitFor(() => expect(register).toBeEnabled());
+    await user.click(register);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Registrar exame" })).toBeEnabled());
+    expect(clinicalDb.exams).toHaveLength(count);
+    open.mockRestore();
   });
 
   it("exposes the clinical sector to doctors only", async () => {
@@ -160,6 +208,27 @@ describe("patient portal", () => {
     expect(voice).not.toBeChecked();
     await user.click(voice);
     await waitFor(() => expect(screen.getByRole("switch", { name: "Gravação e uso da voz pela IA" })).toBeChecked());
+  });
+
+  it("lists exam attachments and sends an exam with a photo from the portal", async () => {
+    signIn("patient");
+    nav.pathname = "/portal";
+    const open = vi.spyOn(window, "open").mockImplementation(() => null);
+    Object.defineProperty(URL, "createObjectURL", { configurable: true, value: vi.fn(() => "blob:patient-attachment") });
+    Object.defineProperty(URL, "revokeObjectURL", { configurable: true, value: vi.fn() });
+    renderWithProviders(<PatientPortalPage />);
+    const user = userEvent.setup();
+
+    const attachment = await screen.findByRole("button", { name: "hemograma.pdf" });
+    await user.click(attachment);
+    await waitFor(() => expect(open).toHaveBeenCalledWith("blob:patient-attachment", "_blank", "noopener"));
+
+    await user.type(screen.getByLabelText("Laboratório"), "Lab Portal");
+    await user.upload(screen.getByLabelText("Documento ou foto"), new File(["png"], "exame-paciente.png", { type: "image/png" }));
+    await user.click(screen.getByRole("button", { name: "Enviar exame" }));
+    expect(await screen.findByRole("button", { name: "exame-paciente.png" })).toBeInTheDocument();
+    expect(screen.getByText(/Lab Portal/)).toBeInTheDocument();
+    open.mockRestore();
   });
 
   it("does not let a patient open the reception agenda", async () => {

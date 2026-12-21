@@ -12395,6 +12395,15 @@ export interface paths {
                                     status: "in_target" | "in_reference" | "below_target" | "above_target" | "below_reference" | "above_reference";
                                     critical: boolean;
                                 }[];
+                                attachments: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    fileName: string;
+                                    mimeType: string;
+                                    sizeBytes: number;
+                                    /** Format: date-time */
+                                    createdAt: string;
+                                }[];
                             }[];
                         };
                     };
@@ -12475,7 +12484,8 @@ export interface paths {
                         /** @enum {string} */
                         source?: "manual" | "ocr_pdf" | "hl7_fhir" | "dicom" | "patient_upload";
                         notes?: string;
-                        analytes: {
+                        /** @default [] */
+                        analytes?: {
                             name: string;
                             label?: string;
                             value: number;
@@ -12531,6 +12541,15 @@ export interface paths {
                                 /** @enum {string} */
                                 status: "in_target" | "in_reference" | "below_target" | "above_target" | "below_reference" | "above_reference";
                                 critical: boolean;
+                            }[];
+                            attachments: {
+                                /** Format: uuid */
+                                id: string;
+                                fileName: string;
+                                mimeType: string;
+                                sizeBytes: number;
+                                /** Format: date-time */
+                                createdAt: string;
                             }[];
                         };
                     };
@@ -14403,6 +14422,15 @@ export interface paths {
                                 status: "pending_review" | "reviewed";
                                 /** Format: date-time */
                                 createdAt: string;
+                                attachments: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    fileName: string;
+                                    mimeType: string;
+                                    sizeBytes: number;
+                                    /** Format: date-time */
+                                    createdAt: string;
+                                }[];
                             }[];
                         };
                     };
@@ -15771,6 +15799,111 @@ export interface paths {
                 };
             };
         };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/clinical/patients/{patientContactId}/timeline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Trilha de evolução: todos os eventos do plano integrado (consultas, prontuários, medidas, exames, receitas, check-ins, relatórios e IA), mais recentes primeiro. */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    patientContactId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: {
+                                id: string;
+                                /** @enum {string} */
+                                type: "appointment" | "clinical_note" | "measurement" | "exam" | "prescription" | "check_in" | "report" | "evolution_ai" | "ai_analysis";
+                                /** Format: date-time */
+                                at: string;
+                                title: string;
+                                detail: string;
+                                status: string | null;
+                                professional: string | null;
+                                specialty: ("physician" | "nutritionist" | "nurse" | "physiotherapist") | null;
+                            }[];
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;

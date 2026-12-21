@@ -12,10 +12,11 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
-import { api, describeApiError, unwrap } from "@/lib/api";
+import { api, ApiError, describeApiError, unwrap } from "@/lib/api";
 import { actionErrorMessage } from "@/features/inbox/errors";
 import { cn } from "@/lib/utils";
 import { formatListTime } from "@/features/inbox/format";
+import { EXAM_FILE_ACCEPT, openExamAttachment, uploadExamAttachment, validateExamFile } from "@/features/clinical/exam-files";
 
 const KEY = ["patient"] as const;
 const card = "rounded-2xl border bg-card p-5";
@@ -95,15 +96,25 @@ function ExamsCard() {
   const qc = useQueryClient();
   const list = useQuery({ queryKey: [...KEY, "exams"], queryFn: ({ signal }) => unwrap(api.GET("/v1/patient/exams", { signal })) });
   const [form, setForm] = useState({ collectedAt: new Date().toISOString().slice(0, 10), labName: "" });
+  const [file, setFile] = useState<File | null>(null);
   const upload = useMutation({
-    mutationFn: () =>
-      unwrap(api.POST("/v1/patient/exams", { body: { collectedAt: new Date(`${form.collectedAt}T12:00:00`).toISOString(), labName: form.labName || undefined } })),
+    mutationFn: async () => {
+      if (file) validateExamFile(file);
+      const created = await unwrap(api.POST("/v1/patient/exams", { body: { collectedAt: new Date(`${form.collectedAt}T12:00:00`).toISOString(), labName: form.labName || undefined } }));
+      if (file) await uploadExamAttachment("patient", created.id, file);
+      return created;
+    },
     onSuccess: () => {
       setForm({ ...form, labName: "" });
+      setFile(null);
       toast.success("Exame enviado. Ele entra na fila de revisão do seu médico.");
       void qc.invalidateQueries({ queryKey: KEY });
     },
-    onError: (e) => toast.error("Não foi possível enviar o exame", { description: actionErrorMessage(e) }),
+    onError: (e) => {
+      // The exam may already exist if only the attachment failed.
+      void qc.invalidateQueries({ queryKey: KEY });
+      toast.error("Não foi possível enviar o exame", { description: e instanceof ApiError ? actionErrorMessage(e) : e instanceof Error ? e.message : actionErrorMessage(e) });
+    },
   });
   return (
     <section aria-labelledby="exams-heading" className={card}>
@@ -112,6 +123,7 @@ function ExamsCard() {
       <div className="mt-3 flex flex-wrap items-end gap-3">
         <div className="space-y-1.5"><Label htmlFor="exam-date">Data da coleta</Label><Input id="exam-date" type="date" className="h-9 w-40" value={form.collectedAt} onChange={(e) => setForm({ ...form, collectedAt: e.target.value })} /></div>
         <div className="space-y-1.5"><Label htmlFor="exam-lab">Laboratório</Label><Input id="exam-lab" className="h-9 w-48" placeholder="Opcional" value={form.labName} onChange={(e) => setForm({ ...form, labName: e.target.value })} /></div>
+        <div className="space-y-1.5"><Label htmlFor="exam-file">Documento ou foto</Label><Input id="exam-file" type="file" accept={EXAM_FILE_ACCEPT} className="h-9 w-56" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></div>
         <Button onClick={() => upload.mutate()} disabled={upload.isPending}>Enviar exame</Button>
       </div>
       {list.isPending ? <LoadingState rows={2} /> : list.isError ? <ErrorState description={describeApiError(list.error)} onRetry={() => void list.refetch()} /> : list.data.items.length === 0 ? (
@@ -121,7 +133,23 @@ function ExamsCard() {
           {list.data.items.map((e) => (
             <li key={e.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 text-sm">
               <span>{e.labName ?? "Exame"} · {new Date(e.collectedAt).toLocaleDateString("pt-BR")}</span>
-              <span className={pill}>{EXAM_STATUS[e.status] ?? e.status}</span>
+              <span className="flex flex-wrap items-center gap-2">
+                {(e.attachments ?? []).map((a) => (
+                  <button
+                    key={a.id}
+                    type="button"
+                    className="underline text-xs"
+                    onClick={() =>
+                      void openExamAttachment("patient", a.id).catch((err: unknown) =>
+                        toast.error("Não foi possível abrir o anexo", { description: err instanceof Error ? err.message : undefined }),
+                      )
+                    }
+                  >
+                    {a.fileName}
+                  </button>
+                ))}
+                <span className={pill}>{EXAM_STATUS[e.status] ?? e.status}</span>
+              </span>
             </li>
           ))}
         </ul>

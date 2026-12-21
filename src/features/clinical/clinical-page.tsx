@@ -1,6 +1,6 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -12,16 +12,15 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
-import { api, describeApiError, unwrap } from "@/lib/api";
+import { api, ApiError, describeApiError, unwrap } from "@/lib/api";
+import { EvolutionSection } from "./evolution-section";
+import { EXAM_FILE_ACCEPT, openExamAttachment, uploadExamAttachment, validateExamFile } from "./exam-files";
+import { useInvalidate } from "./use-invalidate";
 import { actionErrorMessage } from "@/features/inbox/errors";
 import { formatListTime } from "@/features/inbox/format";
 import { cn } from "@/lib/utils";
 
 const KEY = ["clinical"] as const;
-const useInvalidate = () => {
-  const qc = useQueryClient();
-  return () => void qc.invalidateQueries({ queryKey: KEY });
-};
 
 const card = "rounded-2xl border bg-card p-5";
 const pill = "rounded-md bg-muted px-2 py-0.5 text-xs text-muted-foreground";
@@ -260,33 +259,42 @@ function ExamsSection({ pid }: { pid: string }) {
     queryFn: ({ signal }) => unwrap(api.GET("/v1/clinical/patients/{patientContactId}/exams", { params: { path: { patientContactId: pid } }, signal })),
   });
   const [form, setForm] = useState({ collectedAt: new Date().toISOString().slice(0, 10), labName: "", name: "", value: "", unit: "", referenceMin: "", referenceMax: "", targetMin: "", targetMax: "" });
+  const [file, setFile] = useState<File | null>(null);
   const add = useMutation({
-    mutationFn: () =>
-      unwrap(
+    mutationFn: async () => {
+      if (file) validateExamFile(file);
+      const created = await unwrap(
         api.POST("/v1/clinical/patients/{patientContactId}/exams", {
           params: { path: { patientContactId: pid } },
           body: {
             collectedAt: new Date(`${form.collectedAt}T12:00:00`).toISOString(),
             labName: form.labName || undefined,
             source: "manual",
-            analytes: [{
-              name: form.name,
-              value: Number(form.value),
-              unit: form.unit || undefined,
-              referenceMin: form.referenceMin ? Number(form.referenceMin) : undefined,
-              referenceMax: form.referenceMax ? Number(form.referenceMax) : undefined,
-              targetMin: form.targetMin ? Number(form.targetMin) : undefined,
-              targetMax: form.targetMax ? Number(form.targetMax) : undefined,
-            }],
+            analytes:
+              form.name && form.value
+                ? [{
+                    name: form.name,
+                    value: Number(form.value),
+                    unit: form.unit || undefined,
+                    referenceMin: form.referenceMin ? Number(form.referenceMin) : undefined,
+                    referenceMax: form.referenceMax ? Number(form.referenceMax) : undefined,
+                    targetMin: form.targetMin ? Number(form.targetMin) : undefined,
+                    targetMax: form.targetMax ? Number(form.targetMax) : undefined,
+                  }]
+                : [],
           },
         }),
-      ),
+      );
+      if (file) await uploadExamAttachment("clinical", created.id, file);
+      return created;
+    },
     onSuccess: () => {
       setForm({ ...form, name: "", value: "", unit: "", referenceMin: "", referenceMax: "", targetMin: "", targetMax: "" });
+      setFile(null);
       invalidate();
-      toast.success("Exame registrado e comparado com as faixas.");
+      toast.success("Exame registrado com dados reais.");
     },
-    onError: (e) => toast.error("Não foi possível salvar o exame", { description: actionErrorMessage(e) }),
+    onError: (e) => toast.error("Não foi possível salvar o exame", { description: e instanceof ApiError ? actionErrorMessage(e) : e instanceof Error ? e.message : actionErrorMessage(e) }),
   });
   return (
     <div className="space-y-4">
@@ -304,7 +312,11 @@ function ExamsSection({ pid }: { pid: string }) {
           <Field label="Meta mín."><Input aria-label="Meta mínima" type="number" step="0.01" value={form.targetMin} onChange={(e) => setForm({ ...form, targetMin: e.target.value })} /></Field>
           <Field label="Meta máx."><Input aria-label="Meta máxima" type="number" step="0.01" value={form.targetMax} onChange={(e) => setForm({ ...form, targetMax: e.target.value })} /></Field>
         </div>
-        <div className="mt-4"><Button onClick={() => add.mutate()} disabled={add.isPending || !form.name || !form.value}>Registrar exame</Button></div>
+        <div className="mt-3 space-y-1.5">
+          <Label htmlFor="exam-file">Documento ou foto (opcional: PDF, JPG, PNG ou WEBP até 10 MB)</Label>
+          <Input id="exam-file" type="file" accept={EXAM_FILE_ACCEPT} onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+        </div>
+        <div className="mt-4"><Button onClick={() => add.mutate()} disabled={add.isPending || !((form.name && form.value) || file)}>Registrar exame</Button></div>
       </div>
       {list.isPending ? <LoadingState rows={2} /> : list.isError ? <ErrorState description={describeApiError(list.error)} onRetry={() => void list.refetch()} /> : list.data.items.length === 0 ? (
         <EmptyState title="Sem exames" description="Registre um exame para ver as faixas e alertas." />
@@ -330,6 +342,42 @@ function ExamsSection({ pid }: { pid: string }) {
                 ))}
               </tbody>
             </table>
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              {(exam.attachments ?? []).map((a) => (
+                <Button
+                  key={a.id}
+                  size="sm"
+                  variant="outline"
+                  onClick={() =>
+                    void openExamAttachment("clinical", a.id).catch((err: unknown) =>
+                      toast.error("Não foi possível abrir o anexo", { description: err instanceof Error ? err.message : undefined }),
+                    )
+                  }
+                >
+                  {a.fileName}
+                </Button>
+              ))}
+              <label className="text-xs text-muted-foreground">
+                Anexar arquivo:{" "}
+                <input
+                  type="file"
+                  aria-label="Anexar arquivo ao exame"
+                  accept={EXAM_FILE_ACCEPT}
+                  className="text-xs"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    e.target.value = "";
+                    if (!f) return;
+                    void uploadExamAttachment("clinical", exam.id, f)
+                      .then(() => {
+                        invalidate();
+                        toast.success("Arquivo anexado ao exame.");
+                      })
+                      .catch((err: unknown) => toast.error("Não foi possível anexar", { description: err instanceof Error ? err.message : undefined }));
+                  }}
+                />
+              </label>
+            </div>
           </article>
         ))
       )}
@@ -525,18 +573,6 @@ function AiAnalysisSection({ pid }: { pid: string }) {
     queryFn: ({ signal }) => unwrap(api.GET("/v1/clinical/patients/{patientContactId}/ai-analyses", { params: { path: { patientContactId: pid } }, signal })),
   });
   const [focus, setFocus] = useState("");
-  const evolution = useQuery({
-    queryKey: [...KEY, "evolution", pid],
-    queryFn: ({ signal }) => unwrap(api.GET("/v1/clinical/patients/{patientContactId}/evolution", { params: { path: { patientContactId: pid } }, signal })),
-  });
-  const genEvolution = useMutation({
-    mutationFn: () => unwrap(api.POST("/v1/clinical/patients/{patientContactId}/evolution", { params: { path: { patientContactId: pid } } })),
-    onSuccess: () => {
-      invalidate();
-      toast.success("Leitura de evolução gerada com IA.");
-    },
-    onError: (e) => toast.error("Não foi possível gerar a leitura de evolução", { description: actionErrorMessage(e) }),
-  });
   const analyze = useMutation({
     mutationFn: () =>
       unwrap(api.POST("/v1/clinical/patients/{patientContactId}/ai-analysis", { params: { path: { patientContactId: pid } }, body: { focus: focus.trim() || undefined } })),
@@ -562,33 +598,6 @@ function AiAnalysisSection({ pid }: { pid: string }) {
           </div>
           <Button onClick={() => analyze.mutate()} disabled={analyze.isPending}>{analyze.isPending ? "Analisando…" : "Analisar com IA"}</Button>
         </div>
-      </div>
-      <div className={card}>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h3 className="font-sans text-[15px] font-semibold">Trilha de evolução lida pela IA</h3>
-            <p className="mt-1 text-xs text-muted-foreground">Gerada automaticamente a cada check-in ou sob demanda: o que melhorou, o que piorou e o que exige atenção.</p>
-          </div>
-          <Button size="sm" variant="outline" onClick={() => genEvolution.mutate()} disabled={genEvolution.isPending}>{genEvolution.isPending ? "Gerando…" : "Gerar leitura de evolução agora"}</Button>
-        </div>
-        {evolution.isPending ? <LoadingState rows={1} /> : evolution.isError ? <ErrorState description={describeApiError(evolution.error)} onRetry={() => void evolution.refetch()} /> : evolution.data.items.length === 0 ? (
-          <p className="mt-3 text-sm text-muted-foreground">Nenhuma leitura de evolução ainda.</p>
-        ) : (
-          <ul className="mt-3 space-y-2">
-            {evolution.data.items.map((ev) => (
-              <li key={ev.id} className="rounded-xl border px-3 py-2.5 text-sm">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs font-medium text-muted-foreground">{ev.source === "check_in" ? "Check-in semanal" : ev.source === "exam" ? "Exame" : ev.source === "measurement" ? "Medida corporal" : "Sob demanda"} · {formatListTime(ev.createdAt)}</span>
-                  <span className={pill}>{ev.model}</span>
-                </div>
-                <p className="mt-1.5">{ev.analysis.summary}</p>
-                {ev.analysis.alerts.map((al, i) => (
-                  <p key={i} className={cn("mt-1 text-xs", al.level === "critical" ? "text-destructive" : al.level === "warning" ? "text-amber-800" : "text-muted-foreground")}>{ALERT_LEVEL_LABELS[al.level] ?? al.level}: {al.text}</p>
-                ))}
-              </li>
-            ))}
-          </ul>
-        )}
       </div>
       {list.isPending ? <LoadingState rows={2} /> : list.isError ? <ErrorState description={describeApiError(list.error)} onRetry={() => void list.refetch()} /> : list.data.items.length === 0 ? (
         <EmptyState title="Nenhuma análise gerada ainda" description="Peça uma análise integrada para este paciente." />
@@ -683,6 +692,7 @@ export function ClinicalPage() {
                     <TabsTrigger value="prescriptions">Receitas</TabsTrigger>
                     <TabsTrigger value="alerts">Check-ins</TabsTrigger>
                     <TabsTrigger value="reports">Relatórios</TabsTrigger>
+                    <TabsTrigger value="evolution">Evolução</TabsTrigger>
                     <TabsTrigger value="ai">Análise IA</TabsTrigger>
                   </TabsList>
                   <TabsContent value="notes" className="pt-3"><NotesSection key={`n-${current}`} pid={current} /></TabsContent>
@@ -691,6 +701,7 @@ export function ClinicalPage() {
                   <TabsContent value="prescriptions" className="pt-3"><PrescriptionsSection key={`p-${current}`} pid={current} /></TabsContent>
                   <TabsContent value="alerts" className="pt-3"><AlertsSection /></TabsContent>
                   <TabsContent value="reports" className="pt-3"><ReportsSection key={`r-${current}`} pid={current} /></TabsContent>
+                  <TabsContent value="evolution" className="pt-3"><EvolutionSection key={`ev-${current}`} pid={current} /></TabsContent>
                   <TabsContent value="ai" className="pt-3"><AiAnalysisSection key={`ai-${current}`} pid={current} /></TabsContent>
                 </Tabs>
               </div>
