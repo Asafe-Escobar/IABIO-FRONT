@@ -22,7 +22,7 @@ const KEY = ["users"] as const;
 const card = "rounded-2xl border bg-card p-5";
 const pill = "rounded-md bg-muted px-2 py-0.5 text-xs text-muted-foreground";
 
-const SPECIALTY_LABELS: Record<string, string> = { physician: "Médico(a)", nutritionist: "Nutricionista", nurse: "Enfermeiro(a)" };
+const SPECIALTY_LABELS: Record<string, string> = { physician: "Médico(a)", nutritionist: "Nutricionista", nurse: "Enfermeiro(a)", physiotherapist: "Fisioterapeuta" };
 
 /** Profile options offered to the master: the clinical ones map to role doctor + specialty. */
 const PROFILES = [
@@ -31,6 +31,7 @@ const PROFILES = [
   { value: "doctor:physician", label: "Médico(a)" },
   { value: "doctor:nutritionist", label: "Nutricionista" },
   { value: "doctor:nurse", label: "Enfermeiro(a)" },
+  { value: "doctor:physiotherapist", label: "Fisioterapeuta" },
   { value: "patient", label: "Paciente (portal)" },
 ] as const;
 
@@ -90,10 +91,53 @@ function UsersContent() {
   });
 
   const canSubmit = form.name.trim() !== "" && form.email.trim() !== "" && (!needsPatient || form.patientContactId !== "");
+  type Registration = { id: string; name: string; email: string; specialty: "physician" | "nutritionist" | "nurse" | "physiotherapist"; registry: string };
+  const registrations = useQuery({
+    queryKey: ["users", "registrations"],
+    queryFn: ({ signal }) => unwrap(api.GET("/v1/professional-registrations", { params: { query: { status: "pending" } }, signal })),
+  });
+  const reviewRegistration = useMutation<unknown, Error, { id: string; action: "approve" | "reject" }>({
+    mutationFn: (v) =>
+      v.action === "approve"
+        ? unwrap(api.POST("/v1/professional-registrations/{id}/approve", { params: { path: { id: v.id } } }))
+        : unwrap(api.POST("/v1/professional-registrations/{id}/reject", { params: { path: { id: v.id } }, body: {} })),
+    onSuccess: (_u, v) => {
+      invalidate();
+      void qc.invalidateQueries({ queryKey: ["users", "registrations"] });
+      toast.success(v.action === "approve" ? "Cadastro liberado: o profissional já pode entrar com o e-mail e a senha do cadastro." : "Cadastro rejeitado.");
+    },
+    onError: (e) => toast.error("Não foi possível analisar o cadastro", { description: actionErrorMessage(e) }),
+  });
 
   return (
       <div className="space-y-6">
         <PageHeader title="Usuários" description="Pessoas com acesso ao painel e seus perfis. Como administrador master, você vê e gerencia todos os setores: atendimento, gestão, equipe clínica (médicos, nutricionistas e enfermeiros) e pacientes." />
+
+        <section aria-labelledby="registrations-heading" className={card}>
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <h2 id="registrations-heading" className="font-sans text-[15px] font-semibold">Cadastros de profissionais aguardando liberação</h2>
+              <p className="mt-1 text-xs text-muted-foreground">Médicos, nutricionistas, enfermeiros e fisioterapeutas se cadastram pelo link <code>/cadastro-profissional</code> escolhendo a instituição; o gestor libera aqui.</p>
+            </div>
+          </div>
+          {registrations.isPending ? <LoadingState rows={1} /> : registrations.isError ? <ErrorState description={describeApiError(registrations.error)} onRetry={() => void registrations.refetch()} /> : registrations.data.items.length === 0 ? (
+            <p className="mt-3 text-sm text-muted-foreground">Nenhum cadastro pendente.</p>
+          ) : (
+            <ul className="mt-3 space-y-2">
+              {registrations.data.items.map((r: Registration) => (
+                <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 text-sm">
+                  <span>
+                    <strong>{r.name}</strong> · {r.email} · <span className={pill}>{SPECIALTY_LABELS[r.specialty] ?? r.specialty}</span> · registro {r.registry}
+                  </span>
+                  <span className="flex gap-2">
+                    <Button size="sm" onClick={() => reviewRegistration.mutate({ id: r.id, action: "approve" })} disabled={reviewRegistration.isPending}>Liberar cadastro</Button>
+                    <Button size="sm" variant="outline" onClick={() => reviewRegistration.mutate({ id: r.id, action: "reject" })} disabled={reviewRegistration.isPending}>Rejeitar</Button>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
 
         <section aria-labelledby="invite-heading" className={card}>
           <h2 id="invite-heading" className="font-sans text-[15px] font-semibold">Convidar usuário</h2>

@@ -14,6 +14,7 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { api, describeApiError, unwrap } from "@/lib/api";
 import { actionErrorMessage } from "@/features/inbox/errors";
+import { cn } from "@/lib/utils";
 import { formatListTime } from "@/features/inbox/format";
 
 const KEY = ["patient"] as const;
@@ -125,6 +126,41 @@ function ExamsCard() {
           ))}
         </ul>
       )}
+    </section>
+  );
+}
+
+function CareChatCard() {
+  const qc = useQueryClient();
+  const list = useQuery({ queryKey: [...KEY, "care-messages"], queryFn: ({ signal }) => unwrap(api.GET("/v1/patient/care-messages", { signal })) });
+  const [body, setBody] = useState("");
+  const send = useMutation({
+    mutationFn: () => unwrap(api.POST("/v1/patient/care-messages", { body: { body } })),
+    onSuccess: () => {
+      setBody("");
+      void qc.invalidateQueries({ queryKey: KEY });
+    },
+    onError: (e) => toast.error("Não foi possível enviar a mensagem", { description: actionErrorMessage(e) }),
+  });
+  return (
+    <section aria-labelledby="care-chat-heading" className={card}>
+      <h2 id="care-chat-heading" className="font-sans text-[15px] font-semibold">Fale com a equipe</h2>
+      <p className="mt-1 text-xs text-muted-foreground">Converse com a clínica por aqui: pedidos administrativos vão para a recepção e sinais clínicos para a equipe de saúde.</p>
+      {list.isPending ? <LoadingState rows={2} /> : list.isError ? <ErrorState description={describeApiError(list.error)} onRetry={() => void list.refetch()} /> : (
+        <ul className="mt-3 max-h-72 space-y-2 overflow-y-auto">
+          {list.data.items.length === 0 ? <li className="text-sm text-muted-foreground">Nenhuma mensagem ainda. Escreva abaixo para iniciar.</li> : null}
+          {list.data.items.map((m) => (
+            <li key={m.id} className={cn("max-w-[85%] rounded-2xl px-3 py-2 text-sm", m.sender === "patient" ? "ml-auto bg-primary text-primary-foreground" : "bg-muted")}>
+              {m.body}
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="mt-3 space-y-1.5">
+        <Label htmlFor="care-chat-body">Mensagem para a equipe</Label>
+        <Textarea id="care-chat-body" rows={2} value={body} onChange={(e) => setBody(e.target.value)} placeholder="Ex.: preciso remarcar minha consulta" />
+      </div>
+      <div className="mt-3"><Button onClick={() => send.mutate()} disabled={send.isPending || !body.trim()}>Enviar mensagem</Button></div>
     </section>
   );
 }
@@ -251,7 +287,10 @@ export function PatientPortalPage() {
           )}
         </section>
 
-        <CheckInCard />
+        <div className="grid gap-6 lg:grid-cols-2">
+          <CheckInCard />
+          <CareChatCard />
+        </div>
         <div className="grid gap-6 lg:grid-cols-2">
           <ExamsCard />
           <ConsentsCard />

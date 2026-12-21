@@ -8,6 +8,8 @@ import { HttpResponse, http } from "msw";
 
 import type { ErrorResponse, User } from "@/lib/api/types";
 
+import { MOCK_TENANT_ID } from "./fixtures";
+
 interface Helpers {
   url: (path: string) => string;
   authenticate: (request: Request) => User | null;
@@ -40,6 +42,20 @@ export interface ClinicalMockState {
     validatedAt: string | null;
     authorName?: string | null;
     authorSpecialty?: "physician" | "nutritionist" | "nurse";
+  }[];
+  careMessages: { id: string; patientContactId: string; sender: "patient" | "team"; body: string; routedTo: "reception" | "clinical" | null; createdAt: string }[];
+  evolutionReadings: {
+    id: string;
+    tenantId: string;
+    patientContactId: string;
+    source: "check_in" | "exam" | "measurement" | "manual";
+    promptVersion: string;
+    model: string;
+    analysis: { summary: string; trends: string[]; alerts: { level: "info" | "warning" | "critical"; text: string }[]; suggestedQuestions: string[]; nextSteps: string[] };
+    tokensIn: number;
+    tokensOut: number;
+    createdAt: string;
+    updatedAt: string;
   }[];
   aiAnalyses: {
     id: string;
@@ -126,6 +142,28 @@ function seed(): ClinicalMockState {
       { id: "n-1", patientContactId: PATIENT_ONE, doctorUserId: "3e0b4c5d-6f7a-4b8c-9d2e-3f4a5b6c7d8e", subjective: "Cansaço à tarde e sono ruim.", objective: "PA 120/80, peso 72,5 kg.", assessment: "Resistência insulínica inicial", plan: "Ajuste alimentar e caminhada 3x/semana", icdCodes: ["E88.8"], privateNotes: "Paciente ansiosa com exames.", status: "validated" as const, createdAt: iso(7), validatedAt: iso(7), authorName: "Dra. Helena Médica", authorSpecialty: "physician" as const },
       { id: "n-2", patientContactId: PATIENT_ONE, doctorUserId: "5a2d4c6e-8b9f-4d1a-9e3b-6c7d8e9f0a1b", subjective: "Recordatório alimentar: café da manhã leve, pouca proteína.", objective: "Peso 72,5 kg, gordura 25,8%.", assessment: "Déficit proteico leve", plan: "Aumentar proteína no café da manhã", icdCodes: [], privateNotes: null, status: "validated" as const, createdAt: iso(4), validatedAt: iso(4), authorName: "Dr. Rafael Nutricionista", authorSpecialty: "nutritionist" as const },
     ],
+    careMessages: [{ id: "cm-1", patientContactId: PATIENT_ONE, sender: "patient" as const, body: "Olá! Posso remarcar minha consulta de retorno?", routedTo: "reception" as const, createdAt: iso(1) }],
+    evolutionReadings: [
+      {
+        id: "ev-1",
+        tenantId: MOCK_TENANT_ID,
+        patientContactId: PATIENT_ONE,
+        source: "check_in" as const,
+        promptVersion: "evolution-reading-v1",
+        model: "mock-clinical-ai",
+        analysis: {
+          summary: "Evolução de Maria Souza: peso em queda e adesão alta, com estresse elevado no último check-in.",
+          trends: ["Peso 74,2 → 72,5 kg", "Ferritina ainda abaixo da meta"],
+          alerts: [{ level: "warning" as const, text: "Estresse alto no check-in mais recente" }],
+          suggestedQuestions: ["Como está o sono nas noites de treino?"],
+          nextSteps: ["Reforçar recuperação e repetir ferritina em 8 semanas"],
+        },
+        tokensIn: 700,
+        tokensOut: 180,
+        createdAt: iso(3),
+        updatedAt: iso(3),
+      },
+    ],
     aiAnalyses: [],
     measurements: [
       { id: "m-1", patientContactId: PATIENT_ONE, measuredAt: iso(30), weightKg: 74.2, bodyFatPct: 27.1, leanMassKg: 53.4, skeletalMuscleKg: 29.8, visceralFat: 8, bmrKcal: 1520, source: "bioimpedance_ocr" as const },
@@ -182,7 +220,9 @@ const DOCTORS = [
   { id: "3e0b4c5d-6f7a-4b8c-9d2e-3f4a5b6c7d8e", name: "Dra. Helena Médica", clinicalDirector: true, specialty: "physician" },
   { id: "5a2d4c6e-8b9f-4d1a-9e3b-6c7d8e9f0a1b", name: "Dr. Rafael Nutricionista", clinicalDirector: false, specialty: "nutritionist" },
   { id: "6b3e5d7f-9c0a-4e2b-8f4c-7d8e9f0a1b2c", name: "Enf. Carla Enfermeira", clinicalDirector: false, specialty: "nurse" },
+  { id: "7c4f6e8a-0d1b-4f3c-9a5d-8e9f0a1b2c3d", name: "Dr. Theo Fisioterapeuta", clinicalDirector: false, specialty: "physiotherapist" },
 ];
+const TEAM: Role[] = ["doctor", "admin", "manager", "agent"];
 
 export function createClinicalHandlers({ url, authenticate, errorBody }: Helpers) {
   const guard = (request: Request, roles: Role[]) => {
@@ -348,6 +388,66 @@ export function createClinicalHandlers({ url, authenticate, errorBody }: Helpers
       return HttpResponse.json(row, { status: 201 });
     }),
 
+    // ------------------------------------------------------------ patient <-> team chat + evolution readings
+    http.get(url("/v1/patient/care-messages"), ({ request }) => {
+      const g = guard(request, PATIENT);
+      return g.error ?? HttpResponse.json({ items: clinicalDb.careMessages.filter((m) => m.patientContactId === PATIENT_ONE).map(({ id, sender, body, routedTo, createdAt }) => ({ id, sender, body, routedTo, createdAt })) });
+    }),
+    http.post(url("/v1/patient/care-messages"), async ({ request }) => {
+      const g = guard(request, PATIENT);
+      if (g.error) return g.error;
+      const body = (await request.json()) as { body: string };
+      const routedTo = /dor|tontura|febre|rem[eé]dio|medica|exame|falta de ar|alergia|sintoma|sangra/i.test(body.body) ? ("clinical" as const) : ("reception" as const);
+      const row = { id: newId(), patientContactId: PATIENT_ONE, sender: "patient" as const, body: body.body, routedTo, createdAt: new Date().toISOString() };
+      clinicalDb.careMessages.push(row);
+      return HttpResponse.json({ id: row.id, sender: row.sender, body: row.body, routedTo: row.routedTo, createdAt: row.createdAt }, { status: 201 });
+    }),
+    http.get(url("/v1/clinical/team-chat/threads"), ({ request }) => {
+      const g = guard(request, TEAM);
+      if (g.error) return g.error;
+      const byPatient = new Map<string, { patientContactId: string; patientName: string | null; lastAt: string; lastBody: string; lastRoutedTo: "reception" | "clinical" | null; clinicalCount: number; total: number }>();
+      for (const m of clinicalDb.careMessages) {
+        const t = byPatient.get(m.patientContactId) ?? { patientContactId: m.patientContactId, patientName: clinicalDb.patients.find((p) => p.id === m.patientContactId)?.name ?? null, lastAt: m.createdAt, lastBody: m.body, lastRoutedTo: m.routedTo, clinicalCount: 0, total: 0 };
+        if (m.createdAt >= t.lastAt) { t.lastAt = m.createdAt; t.lastBody = m.body; t.lastRoutedTo = m.routedTo; }
+        if (m.sender === "patient" && m.routedTo === "clinical") t.clinicalCount += 1;
+        t.total += 1;
+        byPatient.set(m.patientContactId, t);
+      }
+      return HttpResponse.json({ items: [...byPatient.values()].sort((a, b) => b.lastAt.localeCompare(a.lastAt)) });
+    }),
+    http.get(url("/v1/clinical/team-chat/threads/:pid/messages"), ({ request, params }) => {
+      const g = guard(request, TEAM);
+      return g.error ?? HttpResponse.json({ items: clinicalDb.careMessages.filter((m) => m.patientContactId === params.pid) });
+    }),
+    http.post(url("/v1/clinical/team-chat/threads/:pid/messages"), async ({ request, params }) => {
+      const g = guard(request, TEAM);
+      if (g.error) return g.error;
+      const body = (await request.json()) as { body: string };
+      const row = { id: newId(), patientContactId: String(params.pid), sender: "team" as const, senderUserId: g.user!.id, body: body.body, routedTo: null, createdAt: new Date().toISOString() };
+      clinicalDb.careMessages.push(row);
+      return HttpResponse.json(row, { status: 201 });
+    }),
+    http.post(url("/v1/clinical/team-chat/threads/:pid/ai-suggest"), ({ request, params }) => {
+      const g = guard(request, TEAM);
+      if (g.error) return g.error;
+      const name = clinicalDb.patients.find((p) => p.id === params.pid)?.name ?? "paciente";
+      return HttpResponse.json({ suggestion: `Olá, ${name}! Recebemos sua mensagem e a equipe já vai te ajudar com isso.`, followUps: ["Confirmar horário disponível"], sources: ["conversa", "mapa do paciente"], model: "mock-text-ai" });
+    }),
+    http.get(url("/v1/clinical/patients/:pid/evolution"), ({ request, params }) => {
+      const g = guard(request, DOCTOR);
+      return g.error ?? HttpResponse.json({ items: clinicalDb.evolutionReadings.filter((e) => e.patientContactId === params.pid) });
+    }),
+    http.post(url("/v1/clinical/patients/:pid/evolution"), ({ request, params }) => {
+      const g = guard(request, DOCTOR);
+      if (g.error) return g.error;
+      const patient = clinicalDb.patients.find((p) => p.id === params.pid);
+      if (!patient) return notFound();
+      const now = new Date().toISOString();
+      const row = { id: newId(), tenantId: MOCK_TENANT_ID, patientContactId: String(params.pid), source: "manual" as const, promptVersion: "evolution-reading-v1", model: "mock-clinical-ai", analysis: { summary: `Leitura de evolução gerada agora para ${patient.name}: adesão constante e exames pedindo acompanhamento.`, trends: ["Peso em queda consistente"], alerts: [{ level: "info" as const, text: "Manter plano atual" }], suggestedQuestions: ["Como está a rotina de treinos?"], nextSteps: ["Revisar exames em 8 semanas"] }, tokensIn: 610, tokensOut: 140, createdAt: now, updatedAt: now };
+      clinicalDb.evolutionReadings.unshift(row);
+      return HttpResponse.json(row, { status: 201 });
+    }),
+
     // ------------------------------------------------------------ patient portal (own data only)
     http.get(url("/v1/patient/reports"), ({ request }) => {
       const g = guard(request, PATIENT);
@@ -393,6 +493,8 @@ export function createClinicalHandlers({ url, authenticate, errorBody }: Helpers
       clinicalDb.checkIns.unshift(row);
       if (clinical) clinicalDb.alerts.unshift({ id: newId(), patientContactId: PATIENT_ONE, contactName: "Maria Souza", weekStart: row.weekStart, energy: body.energy, sleep: body.sleep, stress: body.stress, recovery: body.recovery, adherence: body.adherence, notes: body.notes ?? null, handledAt: null });
       if (admin) clinicalDb.adminAlerts.unshift({ id: newId(), contactId: PATIENT_ONE, contactName: "Maria Souza", weekStart: row.weekStart, notes: body.notes ?? null, handledAt: null });
+      const evNow = new Date().toISOString();
+      clinicalDb.evolutionReadings.unshift({ id: newId(), tenantId: MOCK_TENANT_ID, patientContactId: PATIENT_ONE, source: "check_in", promptVersion: "evolution-reading-v1", model: "mock-clinical-ai", analysis: { summary: "Nova leitura de evolução após o check-in: atenção à energia e recuperação.", trends: ["Energia e recuperação em queda no check-in mais recente"], alerts: [{ level: "warning", text: "Sinais de baixa recuperação no check-in" }], suggestedQuestions: ["O que mudou na rotina nesta semana?"], nextSteps: ["Reavaliar sono e recuperação na próxima consulta"] }, tokensIn: 640, tokensOut: 150, createdAt: evNow, updatedAt: evNow });
       return HttpResponse.json({ id: row.id, weekStart: row.weekStart, alertLevel, escalatedTo }, { status: 201 });
     }),
     http.get(url("/v1/patient/consents"), ({ request }) => {

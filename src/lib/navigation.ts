@@ -7,6 +7,7 @@ import {
   InboxIcon,
   KanbanSquareIcon,
   MegaphoneIcon,
+  MessageSquareIcon,
   PhoneIcon,
   ScrollTextIcon,
   SettingsIcon,
@@ -32,6 +33,7 @@ const RECEPTION: readonly UserRole[] = ["admin", "manager", "agent"];
 // Admin (master) has everything the doctor and the reception have.
 const CLINICAL: readonly UserRole[] = ["doctor", "admin"];
 const PATIENTS: readonly UserRole[] = ["patient"];
+const CARE_TEAM: readonly UserRole[] = ["admin", "manager", "agent", "doctor"];
 
 /** Menu from docs/design (Inbox … Números WhatsApp | Campanhas, Relatórios) + admin-only Usuários. */
 export const NAV_ITEMS: readonly NavItem[] = [
@@ -46,6 +48,8 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { href: "/numbers", label: "Números WhatsApp", icon: PhoneIcon, roles: MANAGERS, section: "main" },
   { href: "/campaigns", label: "Campanhas", icon: MegaphoneIcon, roles: MANAGERS, section: "secondary" },
   { href: "/reports", label: "Relatórios", icon: BarChart3Icon, roles: MANAGERS, section: "secondary" },
+  { href: "/messages", label: "Mensagens", icon: MessageSquareIcon, roles: CARE_TEAM, section: "secondary" },
+  { href: "/ai-chat", label: "Assistente IA", icon: BotIcon, roles: MANAGERS, section: "secondary" },
   { href: "/users", label: "Usuários", icon: UserCogIcon, roles: ADMINS, section: "secondary" },
   { href: "/settings", label: "Configuração", icon: SettingsIcon, roles: ADMINS, section: "secondary" },
 ];

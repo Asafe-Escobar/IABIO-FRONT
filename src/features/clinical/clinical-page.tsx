@@ -33,7 +33,7 @@ const PRESCRIPTION_KINDS = [
   { value: "supplement", label: "Suplemento" },
 ] as const;
 
-const SPECIALTY_LABELS: Record<string, string> = { physician: "Médico(a)", nutritionist: "Nutricionista", nurse: "Enfermeiro(a)" };
+const SPECIALTY_LABELS: Record<string, string> = { physician: "Médico(a)", nutritionist: "Nutricionista", nurse: "Enfermeiro(a)", physiotherapist: "Fisioterapeuta" };
 const ALERT_LEVEL_LABELS: Record<string, string> = { info: "Info", warning: "Atenção", critical: "Crítico" };
 
 const EXAM_STATUS_LABELS: Record<string, string> = {
@@ -135,6 +135,7 @@ function NotesSection({ pid }: { pid: string }) {
           <option value="physician">Médico(a)</option>
           <option value="nutritionist">Nutricionista</option>
           <option value="nurse">Enfermeiro(a)</option>
+          <option value="physiotherapist">Fisioterapeuta</option>
         </select>
       </div>
       {notes.data.items.length === 0 ? (
@@ -524,6 +525,18 @@ function AiAnalysisSection({ pid }: { pid: string }) {
     queryFn: ({ signal }) => unwrap(api.GET("/v1/clinical/patients/{patientContactId}/ai-analyses", { params: { path: { patientContactId: pid } }, signal })),
   });
   const [focus, setFocus] = useState("");
+  const evolution = useQuery({
+    queryKey: [...KEY, "evolution", pid],
+    queryFn: ({ signal }) => unwrap(api.GET("/v1/clinical/patients/{patientContactId}/evolution", { params: { path: { patientContactId: pid } }, signal })),
+  });
+  const genEvolution = useMutation({
+    mutationFn: () => unwrap(api.POST("/v1/clinical/patients/{patientContactId}/evolution", { params: { path: { patientContactId: pid } } })),
+    onSuccess: () => {
+      invalidate();
+      toast.success("Leitura de evolução gerada com IA.");
+    },
+    onError: (e) => toast.error("Não foi possível gerar a leitura de evolução", { description: actionErrorMessage(e) }),
+  });
   const analyze = useMutation({
     mutationFn: () =>
       unwrap(api.POST("/v1/clinical/patients/{patientContactId}/ai-analysis", { params: { path: { patientContactId: pid } }, body: { focus: focus.trim() || undefined } })),
@@ -549,6 +562,33 @@ function AiAnalysisSection({ pid }: { pid: string }) {
           </div>
           <Button onClick={() => analyze.mutate()} disabled={analyze.isPending}>{analyze.isPending ? "Analisando…" : "Analisar com IA"}</Button>
         </div>
+      </div>
+      <div className={card}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="font-sans text-[15px] font-semibold">Trilha de evolução lida pela IA</h3>
+            <p className="mt-1 text-xs text-muted-foreground">Gerada automaticamente a cada check-in ou sob demanda: o que melhorou, o que piorou e o que exige atenção.</p>
+          </div>
+          <Button size="sm" variant="outline" onClick={() => genEvolution.mutate()} disabled={genEvolution.isPending}>{genEvolution.isPending ? "Gerando…" : "Gerar leitura de evolução agora"}</Button>
+        </div>
+        {evolution.isPending ? <LoadingState rows={1} /> : evolution.isError ? <ErrorState description={describeApiError(evolution.error)} onRetry={() => void evolution.refetch()} /> : evolution.data.items.length === 0 ? (
+          <p className="mt-3 text-sm text-muted-foreground">Nenhuma leitura de evolução ainda.</p>
+        ) : (
+          <ul className="mt-3 space-y-2">
+            {evolution.data.items.map((ev) => (
+              <li key={ev.id} className="rounded-xl border px-3 py-2.5 text-sm">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-medium text-muted-foreground">{ev.source === "check_in" ? "Check-in semanal" : ev.source === "exam" ? "Exame" : ev.source === "measurement" ? "Medida corporal" : "Sob demanda"} · {formatListTime(ev.createdAt)}</span>
+                  <span className={pill}>{ev.model}</span>
+                </div>
+                <p className="mt-1.5">{ev.analysis.summary}</p>
+                {ev.analysis.alerts.map((al, i) => (
+                  <p key={i} className={cn("mt-1 text-xs", al.level === "critical" ? "text-destructive" : al.level === "warning" ? "text-amber-800" : "text-muted-foreground")}>{ALERT_LEVEL_LABELS[al.level] ?? al.level}: {al.text}</p>
+                ))}
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
       {list.isPending ? <LoadingState rows={2} /> : list.isError ? <ErrorState description={describeApiError(list.error)} onRetry={() => void list.refetch()} /> : list.data.items.length === 0 ? (
         <EmptyState title="Nenhuma análise gerada ainda" description="Peça uma análise integrada para este paciente." />

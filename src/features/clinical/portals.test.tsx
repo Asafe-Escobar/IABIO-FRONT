@@ -18,7 +18,7 @@ vi.mock("next/navigation", () => ({
 
 describe("sector hierarchy (navigation)", () => {
   it("gives each sector only its own portal", () => {
-    expect(navItemsFor("doctor").map((i) => i.href)).toEqual(["/clinical"]);
+    expect(navItemsFor("doctor").map((i) => i.href)).toEqual(["/clinical", "/messages"]);
     expect(navItemsFor("patient").map((i) => i.href)).toEqual(["/portal"]);
     const reception = navItemsFor("agent").map((i) => i.href);
     expect(reception).toContain("/inbox");
@@ -107,7 +107,10 @@ describe("doctor portal (clinical sector)", () => {
     await screen.findByText("Cansaço à tarde e sono ruim.");
     expect(screen.getByText("Dra. Helena Médica · Médico(a)")).toBeInTheDocument();
     await user.click(screen.getByRole("tab", { name: "Análise IA" }));
+    expect(await screen.findByText(/Evolução de Maria Souza: peso em queda/)).toBeInTheDocument();
     expect(await screen.findByText("Nenhuma análise gerada ainda")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Gerar leitura de evolução agora" }));
+    expect(await screen.findByText(/Leitura de evolução gerada agora para Maria Souza/)).toBeInTheDocument();
     await user.type(screen.getByLabelText("Foco da análise"), "Correlacionar sono e exames");
     await user.click(screen.getByRole("button", { name: "Analisar com IA" }));
     expect(await screen.findByText(/Resumo integrado de Maria Souza/)).toBeInTheDocument();
