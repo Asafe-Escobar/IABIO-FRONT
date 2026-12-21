@@ -5,6 +5,10 @@ export type ClinicalTab =
   | "notes"
   | "evolution"
   | "exams"
+  | "vital"
+  | "profile"
+  | "assessments"
+  | "documents"
   | "body"
   | "prescriptions"
   | "alerts"
@@ -24,4 +28,9 @@ export const clinicalKeys = {
   evolution: (pid: string) => [...CLINICAL_KEY, "evolution", pid] as const,
   timeline: (pid: string) => [...CLINICAL_KEY, "timeline", pid] as const,
   ai: (pid: string) => [...CLINICAL_KEY, "ai", pid] as const,
+  vitalSigns: (pid: string) => [...CLINICAL_KEY, "vital-signs", pid] as const,
+  clinicalProfile: (pid: string) => [...CLINICAL_KEY, "clinical-profile", pid] as const,
+  assessments: (pid: string, specialty = "all") => [...CLINICAL_KEY, "specialty-assessments", pid, specialty] as const,
+  documents: (pid: string) => [...CLINICAL_KEY, "documents", pid] as const,
+  preConsult: (pid: string) => [...CLINICAL_KEY, "pre-consult-summary", pid] as const,
 };

@@ -3,8 +3,10 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import {
   ActivityIcon,
+  BellRingIcon,
   CalendarPlusIcon,
   ChevronRightIcon,
+  ClipboardListIcon,
   ClipboardPlusIcon,
   FileTextIcon,
   FlaskConicalIcon,
@@ -13,10 +15,12 @@ import {
   PillIcon,
   PrinterIcon,
   ScaleIcon,
+  ScrollTextIcon,
   SearchIcon,
   SparklesIcon,
   StethoscopeIcon,
   UserPlusIcon,
+  UserRoundIcon,
   UsersRoundIcon,
   XIcon,
   type LucideIcon,
@@ -36,10 +40,14 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { api, ApiError, describeApiError, unwrap } from "@/lib/api";
 import type { paths } from "@/lib/api/schema";
+import { ClinicalDocumentsSection } from "./clinical-documents-section";
+import { ClinicalProfileSection } from "./clinical-profile-section";
 import { EvolutionSection } from "./evolution-section";
 import { EXAM_FILE_ACCEPT, openExamAttachment, uploadExamAttachment, validateExamFile } from "./exam-files";
 import { OverviewSection, PatientHero, patientInitials } from "./overview-section";
 import { usePrintableDocument } from "./printable-document";
+import { SpecialtyAssessmentsSection } from "./specialty-assessments-section";
+import { VitalSignsSection } from "./vital-signs-section";
 import { clinicalKeys, type ClinicalTab } from "./query-keys";
 import { useInvalidate } from "./use-invalidate";
 import { actionErrorMessage } from "@/features/inbox/errors";
@@ -52,6 +60,7 @@ type ClinicalReport = paths["/v1/clinical/patients/{patientContactId}/reports"][
 interface ProfessionalOption {
   id: string;
   name: string;
+  specialty?: string;
 }
 
 const card = "rounded-2xl border bg-card p-5";
@@ -62,9 +71,13 @@ const CLINICAL_TABS: { value: ClinicalTab; label: string; icon: LucideIcon }[] =
   { value: "notes", label: "Prontuário SOAP", icon: ClipboardPlusIcon },
   { value: "evolution", label: "Evolução", icon: ActivityIcon },
   { value: "exams", label: "Exames", icon: FlaskConicalIcon },
+  { value: "vital", label: "Sinais vitais", icon: HeartPulseIcon },
+  { value: "profile", label: "Perfil clínico", icon: UserRoundIcon },
+  { value: "assessments", label: "Avaliações", icon: ClipboardListIcon },
+  { value: "documents", label: "Documentos", icon: ScrollTextIcon },
   { value: "body", label: "Composição", icon: ScaleIcon },
   { value: "prescriptions", label: "Receitas", icon: PillIcon },
-  { value: "alerts", label: "Check-ins", icon: HeartPulseIcon },
+  { value: "alerts", label: "Check-ins", icon: BellRingIcon },
   { value: "reports", label: "Relatórios", icon: FileTextIcon },
   { value: "ai", label: "Análise IA", icon: SparklesIcon },
 ];
@@ -126,10 +139,12 @@ function NotesSection({ pid, patientName }: { pid: string; patientName: string }
       objective: note.objective,
       assessment: note.assessment,
       plan: note.plan,
+      physicalExam: note.physicalExam,
+      hypotheses: note.hypotheses,
       icdCodes: note.icdCodes,
       status: note.status,
     });
-  const empty = { subjective: "", objective: "", assessment: "", plan: "", icdCodes: "", privateNotes: "" };
+  const empty = { subjective: "", objective: "", assessment: "", plan: "", physicalExam: "", hypotheses: "", icdCodes: "", privateNotes: "" };
   const [form, setForm] = useState(empty);
   const [spec, setSpec] = useState("all");
   const create = useMutation({
@@ -140,8 +155,10 @@ function NotesSection({ pid, patientName }: { pid: string; patientName: string }
           body: {
             subjective: form.subjective,
             objective: form.objective,
+            physicalExam: form.physicalExam,
             assessment: form.assessment,
             plan: form.plan,
+            hypotheses: form.hypotheses.split(/[,\n]/).map((h) => h.trim()).filter(Boolean),
             icdCodes: form.icdCodes.split(",").map((c) => c.trim()).filter(Boolean),
             privateNotes: form.privateNotes || undefined,
           },
@@ -177,11 +194,17 @@ function NotesSection({ pid, patientName }: { pid: string; patientName: string }
           <Field label="Objetivo">
             <Textarea aria-label="Objetivo" rows={2} value={form.objective} onChange={(e) => setForm({ ...form, objective: e.target.value })} />
           </Field>
+          <Field label="Exame físico">
+            <Textarea id="soap-physical-exam" aria-label="Exame físico" rows={2} placeholder="Achados do exame físico, sinais vitais, ausculta…" value={form.physicalExam} onChange={(e) => setForm({ ...form, physicalExam: e.target.value })} />
+          </Field>
           <Field label="Avaliação">
             <Textarea aria-label="Avaliação" rows={2} value={form.assessment} onChange={(e) => setForm({ ...form, assessment: e.target.value })} />
           </Field>
           <Field label="Plano">
             <Textarea aria-label="Plano" rows={2} value={form.plan} onChange={(e) => setForm({ ...form, plan: e.target.value })} />
+          </Field>
+          <Field label="Hipóteses diagnósticas (separe por vírgula)">
+            <Input aria-label="Hipóteses" placeholder="Ex.: Resistência insulínica, Dislipidemia" value={form.hypotheses} onChange={(e) => setForm({ ...form, hypotheses: e.target.value })} />
           </Field>
           <Field label="CID-10 (separe por vírgula)">
             <Input aria-label="CID-10" placeholder="Ex.: E66.9, I10" value={form.icdCodes} onChange={(e) => setForm({ ...form, icdCodes: e.target.value })} />
@@ -232,7 +255,20 @@ function NotesSection({ pid, patientName }: { pid: string; patientName: string }
             <dl className="mt-3 space-y-1.5 text-sm">
               {note.subjective ? (<><dt className="text-xs text-muted-foreground">S — Subjetivo</dt><dd>{note.subjective}</dd></>) : null}
               {note.objective ? (<><dt className="text-xs text-muted-foreground">O — Objetivo</dt><dd>{note.objective}</dd></>) : null}
+              {note.physicalExam ? (<><dt className="text-xs text-muted-foreground">Exame físico</dt><dd>{note.physicalExam}</dd></>) : null}
               {note.assessment ? (<><dt className="text-xs text-muted-foreground">A — Avaliação</dt><dd>{note.assessment}</dd></>) : null}
+              {note.hypotheses.length ? (
+                <>
+                  <dt className="text-xs text-muted-foreground">Hipóteses diagnósticas</dt>
+                  <dd>
+                    <ul className="list-disc space-y-0.5 pl-5">
+                      {note.hypotheses.map((hypothesis, index) => (
+                        <li key={index}>{hypothesis}</li>
+                      ))}
+                    </ul>
+                  </dd>
+                </>
+              ) : null}
               {note.plan ? (<><dt className="text-xs text-muted-foreground">P — Plano</dt><dd>{note.plan}</dd></>) : null}
             </dl>
             {note.icdCodes.length ? <p className="mt-2 text-xs text-muted-foreground">CID: {note.icdCodes.join(", ")}</p> : null}
@@ -822,7 +858,7 @@ function ClinicalContent() {
   const current = chosen && items.some((p) => p.id === chosen) ? chosen : (items[0]?.id ?? null);
   const selected = items.find((p) => p.id === current);
   const patientName = selected?.name ?? "Paciente";
-  const professionals: ProfessionalOption[] = (team.data?.items ?? []).map((member) => ({ id: member.id, name: member.name }));
+  const professionals: ProfessionalOption[] = (team.data?.items ?? []).map((member) => ({ id: member.id, name: member.name, specialty: member.specialty }));
   const term = search.trim().toLowerCase();
   const filtered = term ? items.filter((p) => (p.name ?? "").toLowerCase().includes(term)) : items;
 
@@ -980,6 +1016,14 @@ function ClinicalContent() {
                   <EvolutionSection key={`ev-${current}`} pid={current} patientName={patientName} onNavigate={setTab} />
                 </TabsContent>
                 <TabsContent value="exams" className="pt-1"><ExamsSection key={`e-${current}`} pid={current} /></TabsContent>
+                <TabsContent value="vital" className="pt-1"><VitalSignsSection key={`vs-${current}`} pid={current} /></TabsContent>
+                <TabsContent value="profile" className="pt-1"><ClinicalProfileSection key={`cp-${current}`} pid={current} /></TabsContent>
+                <TabsContent value="assessments" className="pt-1">
+                  <SpecialtyAssessmentsSection key={`sa-${current}`} pid={current} professionals={professionals} />
+                </TabsContent>
+                <TabsContent value="documents" className="pt-1">
+                  <ClinicalDocumentsSection key={`doc-${current}`} pid={current} patientName={patientName} professionals={professionals} />
+                </TabsContent>
                 <TabsContent value="body" className="pt-1"><BodySection key={`b-${current}`} pid={current} /></TabsContent>
                 <TabsContent value="prescriptions" className="pt-1">
                   <PrescriptionsSection key={`p-${current}`} pid={current} patientName={patientName} professionals={professionals} />

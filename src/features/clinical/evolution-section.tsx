@@ -31,6 +31,9 @@ const TYPE_LABELS: Record<string, string> = {
   report: "Relatório",
   evolution_ai: "IA · Evolução",
   ai_analysis: "IA · Análise",
+  vital_signs: "Sinais vitais",
+  specialty_assessment: "Avaliação por especialidade",
+  clinical_document: "Documento clínico",
 };
 const TYPE_DOT: Record<string, string> = {
   appointment: "bg-sky-500",
@@ -42,6 +45,9 @@ const TYPE_DOT: Record<string, string> = {
   report: "bg-gray-700",
   evolution_ai: "bg-ai",
   ai_analysis: "bg-ai",
+  vital_signs: "bg-rose-500",
+  specialty_assessment: "bg-cyan-600",
+  clinical_document: "bg-orange-500",
 };
 
 function EvolutionAiCard({ pid }: { pid: string }) {

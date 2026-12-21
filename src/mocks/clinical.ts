@@ -33,8 +33,123 @@ const pdfBytes = { bytes: new Uint8Array([37, 80, 68, 70]), mimeType: "applicati
 /** Bytes of uploaded exam attachments (private, served only through the guarded GET routes). */
 const examAttachmentFiles = new Map<string, { bytes: Uint8Array; mimeType: string }>();
 
+export interface MockAddress {
+  cep?: string | null;
+  street?: string | null;
+  number?: string | null;
+  complement?: string | null;
+  district?: string | null;
+  city?: string | null;
+  state?: string | null;
+}
+
+export type MockContactSex = "female" | "male" | "other" | "not_informed";
+export type MockSpecialty = "physician" | "nutritionist" | "nurse" | "physiotherapist";
+export type MockDocumentKind = "medical_certificate" | "attendance_declaration" | "referral" | "medical_report" | "exam_request";
+
+export interface MockPatientRow {
+  id: string;
+  name: string;
+  phoneE164?: string;
+  email?: string | null;
+  createdAt?: string;
+  cpf?: string | null;
+  birthDate?: string | null;
+  sex?: MockContactSex | null;
+  address?: MockAddress | null;
+  guardianName?: string | null;
+  guardianPhone?: string | null;
+  emergencyContactName?: string | null;
+  emergencyContactPhone?: string | null;
+  insuranceName?: string | null;
+  insuranceNumber?: string | null;
+}
+
+export const isValidCpfMock = (value: string): boolean => {
+  const digits = value.replace(/\D/g, "");
+  if (digits.length !== 11 || /^(\d)\1{10}$/.test(digits)) return false;
+  const check = (len: number): number => {
+    let sum = 0;
+    for (let i = 0; i < len; i += 1) sum += Number(digits[i]) * (len + 1 - i);
+    const rest = (sum * 10) % 11;
+    return rest === 10 ? 0 : rest;
+  };
+  return check(9) === Number(digits[9]) && check(10) === Number(digits[10]);
+};
+
 export interface ClinicalMockState {
-  patients: { id: string; name: string; phoneE164?: string; email?: string | null; createdAt?: string }[];
+  patients: MockPatientRow[];
+  vitalSigns: {
+    id: string;
+    patientContactId: string;
+    measuredAt: string;
+    systolic: number | null;
+    diastolic: number | null;
+    heartRate: number | null;
+    respiratoryRate: number | null;
+    temperatureC: number | null;
+    oxygenSaturation: number | null;
+    weightKg: number | null;
+    heightCm: number | null;
+    bmi: number | null;
+    painScale: number | null;
+    notes: string | null;
+    recordedBy: string;
+    createdAt: string;
+    updatedAt: string;
+  }[];
+  clinicalProfiles: {
+    id: string;
+    patientContactId: string;
+    bloodType: string | null;
+    chronicConditions: string[];
+    surgeries: string[];
+    familyHistory: string | null;
+    currentMedications: string[];
+    lifestyle: string | null;
+    gynecologicalObstetricHistory: string | null;
+    notes: string | null;
+    updatedBy: string | null;
+    createdAt: string;
+    updatedAt: string;
+  }[];
+  specialtyAssessments: {
+    id: string;
+    patientContactId: string;
+    professionalUserId: string;
+    specialty: MockSpecialty;
+    assessedAt: string;
+    data: Record<string, unknown>;
+    notes: string | null;
+    createdAt: string;
+    updatedAt: string;
+  }[];
+  clinicalDocuments: {
+    id: string;
+    patientContactId: string;
+    doctorUserId: string;
+    kind: MockDocumentKind;
+    title: string;
+    body: Record<string, unknown>;
+    status: "issued" | "cancelled";
+    issuedAt: string;
+    verificationCode: string;
+    createdAt: string;
+    updatedAt: string;
+  }[];
+  preConsultSummaries: {
+    id: string;
+    patientContactId: string;
+    requestedBy: string;
+    promptVersion: string;
+    model: string;
+    analysis: { objective: string; relevantHistory: string[]; allergiesMedications: string[]; pendingExams: string[]; attentionPoints: string[] };
+    tokensIn: number;
+    tokensOut: number;
+    latencyMs: number | null;
+    createdAt: string;
+    updatedAt: string;
+  }[];
   notes: {
     id: string;
     patientContactId: string;
@@ -43,13 +158,15 @@ export interface ClinicalMockState {
     objective: string;
     assessment: string;
     plan: string;
+    physicalExam: string;
+    hypotheses: string[];
     icdCodes: string[];
     privateNotes: string | null;
     status: "draft" | "validated";
     createdAt: string;
     validatedAt: string | null;
     authorName?: string | null;
-    authorSpecialty?: "physician" | "nutritionist" | "nurse";
+    authorSpecialty?: "physician" | "nutritionist" | "nurse" | "physiotherapist";
   }[];
   careMessages: { id: string; patientContactId: string; sender: "patient" | "team"; body: string; routedTo: "reception" | "clinical" | null; createdAt: string }[];
   evolutionReadings: {
@@ -145,13 +262,120 @@ function seed(): ClinicalMockState {
   examAttachmentFiles.set("att-1", pdfBytes);
   return {
     patients: [
-      { id: PATIENT_ONE, name: "Maria Souza" },
-      { id: "p-0002", name: "João Lima" },
-      { id: "p-0003", name: "Ana Clara" },
+      {
+        id: PATIENT_ONE,
+        name: "Maria Souza",
+        phoneE164: "+551199999000",
+        email: "maria.souza@example.test",
+        createdAt: iso(40),
+        cpf: "52998224725",
+        birthDate: "1988-05-12",
+        sex: "female",
+        address: { cep: "01310-100", street: "Av. Paulista", number: "1000", complement: "Apto 52", district: "Bela Vista", city: "São Paulo", state: "SP" },
+        guardianName: null,
+        guardianPhone: null,
+        emergencyContactName: "Carlos Souza",
+        emergencyContactPhone: "+5511988881111",
+        insuranceName: "Unimed",
+        insuranceNumber: "123456789",
+      },
+      { id: "p-0002", name: "João Lima", phoneE164: "+551199999001", createdAt: iso(39) },
+      { id: "p-0003", name: "Ana Clara", phoneE164: "+551199999002", createdAt: iso(38) },
+    ],
+    vitalSigns: [
+      {
+        id: "vs-1",
+        patientContactId: PATIENT_ONE,
+        measuredAt: iso(1),
+        systolic: 120,
+        diastolic: 80,
+        heartRate: 72,
+        respiratoryRate: 16,
+        temperatureC: 36.5,
+        oxygenSaturation: 98,
+        weightKg: 72.5,
+        heightCm: 168,
+        bmi: 25.69,
+        painScale: 0,
+        notes: "Paciente estável.",
+        recordedBy: "3e0b4c5d-6f7a-4b8c-9d2e-3f4a5b6c7d8e",
+        createdAt: iso(1),
+        updatedAt: iso(1),
+      },
+    ],
+    clinicalProfiles: [
+      {
+        id: "cp-1",
+        patientContactId: PATIENT_ONE,
+        bloodType: "O+",
+        chronicConditions: ["Resistência insulínica"],
+        surgeries: [],
+        familyHistory: "Mãe com diabetes tipo 2.",
+        currentMedications: ["Vitamina D 2000 UI"],
+        lifestyle: "Caminhada 3x/semana; sono irregular.",
+        gynecologicalObstetricHistory: null,
+        notes: null,
+        updatedBy: "3e0b4c5d-6f7a-4b8c-9d2e-3f4a5b6c7d8e",
+        createdAt: iso(12),
+        updatedAt: iso(12),
+      },
+    ],
+    specialtyAssessments: [
+      {
+        id: "sa-1",
+        patientContactId: PATIENT_ONE,
+        professionalUserId: "5a2d4c6e-8b9f-4d1a-9e3b-6c7d8e9f0a1b",
+        specialty: "nutritionist",
+        assessedAt: iso(4),
+        data: {
+          recordatorio24h: "Café da manhã leve, almoço equilibrado e jantar tardio.",
+          plano: "Aumentar proteína no café da manhã.",
+          metas: "Atingir 1,6 g/kg de proteína.",
+        },
+        notes: "Boa adesão inicial.",
+        createdAt: iso(4),
+        updatedAt: iso(4),
+      },
+    ],
+    clinicalDocuments: [
+      {
+        id: "doc-1",
+        patientContactId: PATIENT_ONE,
+        doctorUserId: "3e0b4c5d-6f7a-4b8c-9d2e-3f4a5b6c7d8e",
+        kind: "attendance_declaration",
+        title: "Declaração de comparecimento",
+        body: { text: "Declaro que Maria Souza compareceu à consulta nesta unidade.", purpose: "Apresentação ao empregador", date: "2026-12-15" },
+        status: "issued",
+        issuedAt: iso(5),
+        verificationCode: "doc-demo-code-0001",
+        createdAt: iso(5),
+        updatedAt: iso(5),
+      },
+    ],
+    preConsultSummaries: [
+      {
+        id: "pcs-1",
+        patientContactId: PATIENT_ONE,
+        requestedBy: "3e0b4c5d-6f7a-4b8c-9d2e-3f4a5b6c7d8e",
+        promptVersion: "pre-consult-summary-v1",
+        model: "mock-clinical-ai",
+        analysis: {
+          objective: "Paciente em acompanhamento para resistência insulínica e ajuste alimentar, com boa adesão e sono irregular.",
+          relevantHistory: ["Peso em queda de 74,2 kg para 72,5 kg em 28 dias.", "Ferritina abaixo da meta em exame recente."],
+          allergiesMedications: ["Sem alergias registradas.", "Uso de Vitamina D 2000 UI."],
+          pendingExams: ["Repetir ferritina em 8 semanas."],
+          attentionPoints: ["Estresse elevado no último check-in.", "Sono irregular relatado na consulta."],
+        },
+        tokensIn: 500,
+        tokensOut: 120,
+        latencyMs: 900,
+        createdAt: iso(1),
+        updatedAt: iso(1),
+      },
     ],
     notes: [
-      { id: "n-1", patientContactId: PATIENT_ONE, doctorUserId: "3e0b4c5d-6f7a-4b8c-9d2e-3f4a5b6c7d8e", subjective: "Cansaço à tarde e sono ruim.", objective: "PA 120/80, peso 72,5 kg.", assessment: "Resistência insulínica inicial", plan: "Ajuste alimentar e caminhada 3x/semana", icdCodes: ["E88.8"], privateNotes: "Paciente ansiosa com exames.", status: "validated" as const, createdAt: iso(7), validatedAt: iso(7), authorName: "Dra. Helena Médica", authorSpecialty: "physician" as const },
-      { id: "n-2", patientContactId: PATIENT_ONE, doctorUserId: "5a2d4c6e-8b9f-4d1a-9e3b-6c7d8e9f0a1b", subjective: "Recordatório alimentar: café da manhã leve, pouca proteína.", objective: "Peso 72,5 kg, gordura 25,8%.", assessment: "Déficit proteico leve", plan: "Aumentar proteína no café da manhã", icdCodes: [], privateNotes: null, status: "validated" as const, createdAt: iso(4), validatedAt: iso(4), authorName: "Dr. Rafael Nutricionista", authorSpecialty: "nutritionist" as const },
+      { id: "n-1", patientContactId: PATIENT_ONE, doctorUserId: "3e0b4c5d-6f7a-4b8c-9d2e-3f4a5b6c7d8e", subjective: "Cansaço à tarde e sono ruim.", objective: "PA 120/80, peso 72,5 kg.", assessment: "Resistência insulínica inicial", plan: "Ajuste alimentar e caminhada 3x/semana", physicalExam: "Mucosas coradas, hidratada, ausculta pulmonar limpa.", hypotheses: ["Resistência insulínica"], icdCodes: ["E88.8"], privateNotes: "Paciente ansiosa com exames.", status: "validated" as const, createdAt: iso(7), validatedAt: iso(7), authorName: "Dra. Helena Médica", authorSpecialty: "physician" as const },
+      { id: "n-2", patientContactId: PATIENT_ONE, doctorUserId: "5a2d4c6e-8b9f-4d1a-9e3b-6c7d8e9f0a1b", subjective: "Recordatório alimentar: café da manhã leve, pouca proteína.", objective: "Peso 72,5 kg, gordura 25,8%.", assessment: "Déficit proteico leve", plan: "Aumentar proteína no café da manhã", physicalExam: "Bioimpedância: 25,8% de gordura corporal.", hypotheses: ["Déficit proteico"], icdCodes: [], privateNotes: null, status: "validated" as const, createdAt: iso(4), validatedAt: iso(4), authorName: "Dr. Rafael Nutricionista", authorSpecialty: "nutritionist" as const },
     ],
     careMessages: [{ id: "cm-1", patientContactId: PATIENT_ONE, sender: "patient" as const, body: "Olá! Posso remarcar minha consulta de retorno?", routedTo: "reception" as const, createdAt: iso(1) }],
     evolutionReadings: [
@@ -297,10 +521,27 @@ export function createClinicalHandlers({ url, authenticate, errorBody }: Helpers
     http.post(url("/v1/clinical/patients/:pid/notes"), async ({ request, params }) => {
       const g = guard(request, DOCTOR);
       if (g.error) return g.error;
-      const body = (await request.json()) as { subjective?: string; objective?: string; assessment?: string; plan?: string; icdCodes?: string[]; privateNotes?: string };
+      const body = (await request.json()) as { subjective?: string; objective?: string; assessment?: string; plan?: string; physicalExam?: string; hypotheses?: string[]; icdCodes?: string[]; privateNotes?: string };
       const invalid = (body.icdCodes ?? []).find((c) => !/^[A-Z][0-9]{2}(\.[0-9A-Z]{1,4})?$/i.test(c.trim()));
       if (invalid) return HttpResponse.json(errorBody("UNPROCESSABLE", `Código CID inválido: ${invalid}`), { status: 422 });
-      const note = { id: newId(), patientContactId: String(params.pid), doctorUserId: g.user!.id, subjective: body.subjective ?? "", objective: body.objective ?? "", assessment: body.assessment ?? "", plan: body.plan ?? "", icdCodes: body.icdCodes ?? [], privateNotes: body.privateNotes?.trim() || null, status: "draft" as const, createdAt: new Date().toISOString(), validatedAt: null, authorName: g.user!.name, authorSpecialty: "physician" as "physician" | "nutritionist" | "nurse" };
+      const note = {
+        id: newId(),
+        patientContactId: String(params.pid),
+        doctorUserId: g.user!.id,
+        subjective: body.subjective ?? "",
+        objective: body.objective ?? "",
+        assessment: body.assessment ?? "",
+        plan: body.plan ?? "",
+        physicalExam: body.physicalExam ?? "",
+        hypotheses: (body.hypotheses ?? []).map((h) => h.trim()).filter(Boolean),
+        icdCodes: body.icdCodes ?? [],
+        privateNotes: body.privateNotes?.trim() || null,
+        status: "draft" as const,
+        createdAt: new Date().toISOString(),
+        validatedAt: null,
+        authorName: g.user!.name,
+        authorSpecialty: "physician" as "physician" | "nutritionist" | "nurse" | "physiotherapist",
+      };
       clinicalDb.notes.unshift(note);
       return HttpResponse.json(note, { status: 201 });
     }),
@@ -439,6 +680,32 @@ export function createClinicalHandlers({ url, authenticate, errorBody }: Helpers
       for (const r of clinicalDb.reports.filter((x) => x.patientContactId === pid)) items.push({ id: r.id, type: "report", at: r.publishedAt ?? r.createdAt, title: `Relatório: ${r.title}`, detail: r.summary.slice(0, 300), status: r.status, professional: null, specialty: null });
       for (const ev of clinicalDb.evolutionReadings.filter((x) => x.patientContactId === pid)) items.push({ id: ev.id, type: "evolution_ai", at: ev.createdAt, title: "Leitura de evolução por IA", detail: ev.analysis.summary, status: ev.source, professional: null, specialty: null });
       for (const a of clinicalDb.aiAnalyses.filter((x) => x.patientContactId === pid)) items.push({ id: a.id, type: "ai_analysis", at: a.createdAt, title: "Análise de IA do mapa integrado", detail: a.analysis.summary, status: a.model, professional: null, specialty: null });
+      const doctorName = (id: string | null | undefined) => DOCTORS.find((d) => d.id === id)?.name ?? null;
+      const doctorSpecialty = (id: string | null | undefined) => DOCTORS.find((d) => d.id === id)?.specialty ?? null;
+      for (const v of clinicalDb.vitalSigns.filter((x) => x.patientContactId === pid)) {
+        const parts = [
+          v.systolic != null || v.diastolic != null ? `PA ${v.systolic ?? "—"}/${v.diastolic ?? "—"} mmHg` : null,
+          v.heartRate != null ? `FC ${v.heartRate} bpm` : null,
+          v.respiratoryRate != null ? `FR ${v.respiratoryRate} rpm` : null,
+          v.temperatureC != null ? `T ${v.temperatureC} °C` : null,
+          v.oxygenSaturation != null ? `SpO2 ${v.oxygenSaturation}%` : null,
+          v.weightKg != null ? `${v.weightKg} kg` : null,
+          v.heightCm != null ? `${v.heightCm} cm` : null,
+          v.bmi != null ? `IMC ${v.bmi}` : null,
+          v.painScale != null ? `Dor ${v.painScale}/10` : null,
+        ].filter(Boolean);
+        items.push({ id: v.id, type: "vital_signs", at: v.measuredAt, title: "Sinais vitais", detail: parts.join(" · ") || v.notes || "—", status: null, professional: doctorName(v.recordedBy), specialty: doctorSpecialty(v.recordedBy) });
+      }
+      const specLabels: Record<string, string> = { physician: "Médico", nutritionist: "Nutrição", nurse: "Enfermagem", physiotherapist: "Fisioterapia" };
+      for (const a of clinicalDb.specialtyAssessments.filter((x) => x.patientContactId === pid)) {
+        const firstRaw = Object.values(a.data).find((v) => (typeof v === "string" && v.trim().length > 0) || (Array.isArray(v) && v.length > 0) || (v && typeof v === "object" && !Array.isArray(v)));
+        const firstText = firstRaw === undefined ? undefined : typeof firstRaw === "string" ? firstRaw : JSON.stringify(firstRaw);
+        items.push({ id: a.id, type: "specialty_assessment", at: a.assessedAt, title: `Avaliação (${specLabels[a.specialty] ?? a.specialty})`, detail: a.notes || (firstText ? firstText.slice(0, 300) : "—"), status: null, professional: doctorName(a.professionalUserId), specialty: a.specialty });
+      }
+      const docLabels: Record<string, string> = { medical_certificate: "Atestado médico", attendance_declaration: "Declaração de comparecimento", referral: "Encaminhamento", medical_report: "Laudo médico", exam_request: "Solicitação de exames" };
+      for (const d of clinicalDb.clinicalDocuments.filter((x) => x.patientContactId === pid)) {
+        items.push({ id: d.id, type: "clinical_document", at: d.issuedAt, title: `${docLabels[d.kind] ?? "Documento"}: ${d.title}`, detail: d.status === "cancelled" ? "cancelado" : "emitido", status: d.status, professional: doctorName(d.doctorUserId), specialty: doctorSpecialty(d.doctorUserId) });
+      }
       items.sort((a, b) => b.at.localeCompare(a.at));
       return HttpResponse.json({ items: items.slice(0, 300) });
     }),
@@ -475,6 +742,251 @@ export function createClinicalHandlers({ url, authenticate, errorBody }: Helpers
         updatedAt: now,
       };
       clinicalDb.aiAnalyses.unshift(row);
+      return HttpResponse.json(row, { status: 201 });
+    }),
+
+    // ------------------------------------------------------------ PEP: vital signs, profile, assessments, documents
+    http.get(url("/v1/clinical/patients/:pid/vital-signs"), ({ request, params }) => {
+      const g = guard(request, DOCTOR);
+      if (g.error) return g.error;
+      const items = clinicalDb.vitalSigns.filter((v) => v.patientContactId === params.pid).sort((a, b) => b.measuredAt.localeCompare(a.measuredAt));
+      return HttpResponse.json({ items });
+    }),
+    http.post(url("/v1/clinical/patients/:pid/vital-signs"), async ({ request, params }) => {
+      const g = guard(request, DOCTOR);
+      if (g.error) return g.error;
+      const patient = clinicalDb.patients.find((p) => p.id === params.pid);
+      if (!patient) return notFound();
+      const body = (await request.json().catch(() => ({}))) as Record<string, number | string | undefined>;
+      const num = (key: string) => (typeof body[key] === "number" && Number.isFinite(body[key]) ? (body[key] as number) : null);
+      const values = ["systolic", "diastolic", "heartRate", "respiratoryRate", "temperatureC", "oxygenSaturation", "weightKg", "heightCm", "painScale"].map(num);
+      if (values.every((v) => v === null)) return HttpResponse.json(errorBody("UNPROCESSABLE", "Informe ao menos um sinal vital"), { status: 422 });
+      const weightKg = num("weightKg");
+      const heightCm = num("heightCm");
+      const bmi = weightKg != null && heightCm != null && weightKg > 0 && heightCm > 0 ? Math.round((weightKg / (heightCm / 100) ** 2) * 100) / 100 : null;
+      if (bmi != null && (bmi < 5 || bmi > 200)) return HttpResponse.json(errorBody("UNPROCESSABLE", "IMC fora de faixa plausível"), { status: 422 });
+      const now = new Date().toISOString();
+      const row = {
+        id: newId(),
+        patientContactId: String(params.pid),
+        measuredAt: typeof body.measuredAt === "string" ? body.measuredAt : now,
+        systolic: num("systolic"),
+        diastolic: num("diastolic"),
+        heartRate: num("heartRate"),
+        respiratoryRate: num("respiratoryRate"),
+        temperatureC: num("temperatureC"),
+        oxygenSaturation: num("oxygenSaturation"),
+        weightKg,
+        heightCm,
+        bmi,
+        painScale: num("painScale"),
+        notes: typeof body.notes === "string" && body.notes.trim() ? body.notes.trim() : null,
+        recordedBy: g.user!.id,
+        createdAt: now,
+        updatedAt: now,
+      };
+      clinicalDb.vitalSigns.unshift(row);
+      return HttpResponse.json(row, { status: 201 });
+    }),
+    http.get(url("/v1/clinical/patients/:pid/clinical-profile"), ({ request, params }) => {
+      const g = guard(request, DOCTOR);
+      if (g.error) return g.error;
+      const profile = clinicalDb.clinicalProfiles.find((p) => p.patientContactId === params.pid) ?? null;
+      return HttpResponse.json(profile);
+    }),
+    http.put(url("/v1/clinical/patients/:pid/clinical-profile"), async ({ request, params }) => {
+      const g = guard(request, DOCTOR);
+      if (g.error) return g.error;
+      const patient = clinicalDb.patients.find((p) => p.id === params.pid);
+      if (!patient) return notFound();
+      const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+      const cleanText = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
+      const cleanList = (v: unknown) => (Array.isArray(v) ? [...new Set(v.map((s) => String(s).trim()).filter(Boolean))] : []);
+      const now = new Date().toISOString();
+      const existing = clinicalDb.clinicalProfiles.find((p) => p.patientContactId === params.pid);
+      const apply = (profile: ClinicalMockState["clinicalProfiles"][number]) => {
+        if ("bloodType" in body) profile.bloodType = cleanText(body.bloodType);
+        if ("chronicConditions" in body) profile.chronicConditions = cleanList(body.chronicConditions);
+        if ("surgeries" in body) profile.surgeries = cleanList(body.surgeries);
+        if ("familyHistory" in body) profile.familyHistory = cleanText(body.familyHistory);
+        if ("currentMedications" in body) profile.currentMedications = cleanList(body.currentMedications);
+        if ("lifestyle" in body) profile.lifestyle = cleanText(body.lifestyle);
+        if ("gynecologicalObstetricHistory" in body) profile.gynecologicalObstetricHistory = cleanText(body.gynecologicalObstetricHistory);
+        if ("notes" in body) profile.notes = cleanText(body.notes);
+        profile.updatedBy = g.user!.id;
+        profile.updatedAt = now;
+        return profile;
+      };
+      if (existing) return HttpResponse.json(apply(existing));
+      const created = apply({
+        id: newId(),
+        patientContactId: String(params.pid),
+        bloodType: null,
+        chronicConditions: [],
+        surgeries: [],
+        familyHistory: null,
+        currentMedications: [],
+        lifestyle: null,
+        gynecologicalObstetricHistory: null,
+        notes: null,
+        updatedBy: g.user!.id,
+        createdAt: now,
+        updatedAt: now,
+      });
+      clinicalDb.clinicalProfiles.push(created);
+      return HttpResponse.json(created);
+    }),
+    http.get(url("/v1/clinical/patients/:pid/specialty-assessments"), ({ request, params }) => {
+      const g = guard(request, DOCTOR);
+      if (g.error) return g.error;
+      const specialty = new URL(request.url).searchParams.get("specialty");
+      const items = clinicalDb.specialtyAssessments
+        .filter((a) => a.patientContactId === params.pid && (!specialty || a.specialty === specialty))
+        .sort((a, b) => b.assessedAt.localeCompare(a.assessedAt));
+      return HttpResponse.json({ items });
+    }),
+    http.post(url("/v1/clinical/patients/:pid/specialty-assessments"), async ({ request, params }) => {
+      const g = guard(request, DOCTOR);
+      if (g.error) return g.error;
+      const patient = clinicalDb.patients.find((p) => p.id === params.pid);
+      if (!patient) return notFound();
+      const body = (await request.json().catch(() => ({}))) as { specialty?: string; assessedAt?: string; data?: Record<string, unknown>; notes?: string };
+      const allowed: Record<string, string[]> = {
+        physician: ["anamnese"],
+        nutritionist: ["recordatorio24h", "plano", "metas"],
+        physiotherapist: ["avaliacaoFuncional", "avaliacao_funcional", "testesForca", "testes_forca", "adm"],
+        nurse: ["sae", "evolucao", "procedimentos", "vacinas"],
+      };
+      const keys = body.specialty ? allowed[body.specialty] : undefined;
+      if (!body.specialty || !keys) return HttpResponse.json(errorBody("VALIDATION_ERROR", "Especialidade inválida"), { status: 400 });
+      if (!body.data || typeof body.data !== "object" || Array.isArray(body.data)) return HttpResponse.json(errorBody("UNPROCESSABLE", "Dados da avaliação inválidos"), { status: 422 });
+      if (Object.keys(body.data).some((k) => !keys.includes(k))) return HttpResponse.json(errorBody("UNPROCESSABLE", "Dados da avaliação incompatíveis com a especialidade"), { status: 422 });
+      const meaningful = (v: unknown): boolean => (typeof v === "string" ? v.trim().length > 0 : Array.isArray(v) ? v.length > 0 : Boolean(v && typeof v === "object" && Object.values(v as Record<string, unknown>).some(meaningful)));
+      if (!Object.values(body.data).some(meaningful)) return HttpResponse.json(errorBody("UNPROCESSABLE", "Informe ao menos um campo da avaliação"), { status: 422 });
+      const now = new Date().toISOString();
+      const row = {
+        id: newId(),
+        patientContactId: String(params.pid),
+        professionalUserId: g.user!.id,
+        specialty: body.specialty as MockSpecialty,
+        assessedAt: body.assessedAt ?? now,
+        data: body.data,
+        notes: body.notes?.trim() || null,
+        createdAt: now,
+        updatedAt: now,
+      };
+      clinicalDb.specialtyAssessments.unshift(row);
+      return HttpResponse.json(row, { status: 201 });
+    }),
+    http.get(url("/v1/clinical/patients/:pid/documents"), ({ request, params }) => {
+      const g = guard(request, DOCTOR);
+      if (g.error) return g.error;
+      const items = clinicalDb.clinicalDocuments.filter((d) => d.patientContactId === params.pid).sort((a, b) => b.issuedAt.localeCompare(a.issuedAt));
+      return HttpResponse.json({ items });
+    }),
+    http.post(url("/v1/clinical/patients/:pid/documents"), async ({ request, params }) => {
+      const g = guard(request, DOCTOR);
+      if (g.error) return g.error;
+      const patient = clinicalDb.patients.find((p) => p.id === params.pid);
+      if (!patient) return notFound();
+      const body = (await request.json().catch(() => ({}))) as { kind?: string; title?: string; body?: Record<string, unknown>; issuedAt?: string };
+      const allowed: Record<string, string[]> = {
+        medical_certificate: ["text", "content", "purpose", "cid", "reason", "days", "restDays", "date", "notes", "observation", "observations"],
+        attendance_declaration: ["text", "content", "purpose", "reason", "date", "time", "period", "notes", "observation"],
+        referral: ["specialty", "reason", "diagnosis", "cid", "summary", "content", "notes", "priority"],
+        medical_report: ["summary", "content", "text", "conclusion", "findings", "diagnosis", "impression", "cid", "notes"],
+        exam_request: ["exams", "items", "tests", "reason", "diagnosis", "cid", "notes", "instructions", "text", "content", "description"],
+      };
+      const keys = body.kind ? allowed[body.kind] : undefined;
+      if (!body.kind || !keys) return HttpResponse.json(errorBody("VALIDATION_ERROR", "Tipo de documento inválido"), { status: 400 });
+      if (!body.title?.trim()) return HttpResponse.json(errorBody("UNPROCESSABLE", "Título do documento obrigatório"), { status: 422 });
+      if (!body.body || typeof body.body !== "object" || Array.isArray(body.body)) return HttpResponse.json(errorBody("UNPROCESSABLE", "Corpo do documento inválido"), { status: 422 });
+      if (Object.keys(body.body).some((k) => !keys.includes(k))) return HttpResponse.json(errorBody("UNPROCESSABLE", "Corpo do documento inválido para o tipo"), { status: 422 });
+      const meaningful = (v: unknown): boolean => (typeof v === "string" ? v.trim().length > 0 : typeof v === "number" ? Number.isFinite(v) : Array.isArray(v) ? v.length > 0 : Boolean(v && typeof v === "object" && Object.values(v as Record<string, unknown>).some(meaningful)));
+      if (!Object.values(body.body).some(meaningful)) return HttpResponse.json(errorBody("UNPROCESSABLE", "Corpo do documento vazio"), { status: 422 });
+      if (body.kind === "referral" && body.body.priority && !["routine", "priority", "urgent"].includes(String(body.body.priority))) return HttpResponse.json(errorBody("UNPROCESSABLE", "Corpo do documento inválido para o tipo"), { status: 422 });
+      if (body.kind === "exam_request" && (body.body.exams !== undefined || body.body.items !== undefined || body.body.tests !== undefined)) {
+        const list = (body.body.exams ?? body.body.items ?? body.body.tests) as unknown;
+        if (!Array.isArray(list) || list.length === 0) return HttpResponse.json(errorBody("UNPROCESSABLE", "Corpo do documento inválido para o tipo"), { status: 422 });
+      }
+      const now = new Date().toISOString();
+      const row = {
+        id: newId(),
+        patientContactId: String(params.pid),
+        doctorUserId: g.user!.id,
+        kind: body.kind as MockDocumentKind,
+        title: body.title.trim(),
+        body: body.body,
+        status: "issued" as const,
+        issuedAt: body.issuedAt ?? now,
+        verificationCode: newId(),
+        createdAt: now,
+        updatedAt: now,
+      };
+      clinicalDb.clinicalDocuments.unshift(row);
+      return HttpResponse.json(row, { status: 201 });
+    }),
+    http.post(url("/v1/clinical/documents/:id/cancel"), ({ request, params }) => {
+      const g = guard(request, DOCTOR);
+      if (g.error) return g.error;
+      const doc = clinicalDb.clinicalDocuments.find((d) => d.id === params.id);
+      if (!doc) return notFound();
+      if (doc.status === "cancelled") return HttpResponse.json(errorBody("CONFLICT", "Documento já cancelado"), { status: 409 });
+      doc.status = "cancelled";
+      doc.updatedAt = new Date().toISOString();
+      return HttpResponse.json(doc);
+    }),
+    http.get(url("/v1/public/clinical-documents/:code"), ({ params }) => {
+      const doc = clinicalDb.clinicalDocuments.find((d) => d.verificationCode === params.code);
+      if (!doc) return HttpResponse.json(errorBody("NOT_FOUND", "Documento não encontrado"), { status: 404 });
+      const doctor = DOCTORS.find((d) => d.id === doc.doctorUserId);
+      const patient = clinicalDb.patients.find((p) => p.id === doc.patientContactId);
+      return HttpResponse.json({
+        kind: doc.kind,
+        title: doc.title,
+        patientName: patient?.name ?? null,
+        issuedAt: doc.issuedAt,
+        issuerName: doctor?.name ?? "",
+        specialty: doctor?.specialty ?? "physician",
+        body: doc.body,
+        status: doc.status,
+      });
+    }),
+    http.get(url("/v1/clinical/patients/:pid/pre-consult-summary"), ({ request, params }) => {
+      const g = guard(request, DOCTOR);
+      if (g.error) return g.error;
+      const items = clinicalDb.preConsultSummaries
+        .filter((s) => s.patientContactId === params.pid)
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+        .slice(0, 5);
+      return HttpResponse.json({ items });
+    }),
+    http.post(url("/v1/clinical/patients/:pid/pre-consult-summary"), ({ request, params }) => {
+      const g = guard(request, DOCTOR);
+      if (g.error) return g.error;
+      const patient = clinicalDb.patients.find((p) => p.id === params.pid);
+      if (!patient) return notFound();
+      const now = new Date().toISOString();
+      const row = {
+        id: newId(),
+        patientContactId: String(params.pid),
+        requestedBy: g.user!.id,
+        promptVersion: "pre-consult-summary-v1",
+        model: "mock-clinical-ai",
+        analysis: {
+          objective: `Resumo pré-consulta de ${patient.name}: paciente em acompanhamento multiprofissional, com exames recentes e plano em revisão.`,
+          relevantHistory: ["Última consulta registrada há 7 dias.", "Peso 72,5 kg e gordura corporal 25,8%."],
+          allergiesMedications: ["Sem alergias registradas.", "Vitamina D 2000 UI."],
+          pendingExams: ["Repetir ferritina em 8 semanas."],
+          attentionPoints: ["Estresse elevado no último check-in.", "Confirmar adesão ao plano alimentar."],
+        },
+        tokensIn: 520,
+        tokensOut: 140,
+        latencyMs: 960,
+        createdAt: now,
+        updatedAt: now,
+      };
+      clinicalDb.preConsultSummaries.unshift(row);
       return HttpResponse.json(row, { status: 201 });
     }),
 
@@ -614,40 +1126,138 @@ export function createClinicalHandlers({ url, authenticate, errorBody }: Helpers
       const g = guard(request, CONTACTS);
       if (g.error) return g.error;
       const q = (new URL(request.url).searchParams.get("q") ?? "").trim().toLowerCase();
+      const qDigits = q.replace(/\D/g, "");
       const items = clinicalDb.patients
         .map((p, i) => ({
           id: p.id,
           name: p.name,
           phoneE164: p.phoneE164 ?? `+55119999900${i}`,
           email: p.email ?? null,
-          city: null,
+          city: p.address?.city ?? null,
           tags: [] as string[],
           consentContact: true,
           consentSource: "manual" as const,
           legalBasis: null,
           optedOut: false,
           optedOutAt: null,
+          cpf: p.cpf ?? null,
+          birthDate: p.birthDate ?? null,
+          sex: p.sex ?? null,
+          address: p.address ?? null,
+          guardianName: p.guardianName ?? null,
+          guardianPhone: p.guardianPhone ?? null,
+          emergencyContactName: p.emergencyContactName ?? null,
+          emergencyContactPhone: p.emergencyContactPhone ?? null,
+          insuranceName: p.insuranceName ?? null,
+          insuranceNumber: p.insuranceNumber ?? null,
           createdAt: p.createdAt ?? iso(40),
           updatedAt: p.createdAt ?? iso(40),
         }))
-        .filter((p) => !q || (p.name ?? "").toLowerCase().includes(q) || p.phoneE164.toLowerCase().includes(q) || (p.email ?? "").toLowerCase().includes(q))
+        .filter(
+          (p) =>
+            !q ||
+            (p.name ?? "").toLowerCase().includes(q) ||
+            p.phoneE164.toLowerCase().includes(q) ||
+            (p.email ?? "").toLowerCase().includes(q) ||
+            (qDigits.length >= 4 && (p.cpf ?? "").includes(qDigits)),
+        )
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
       return HttpResponse.json({ items, total: items.length });
     }),
     http.post(url("/v1/contacts"), async ({ request }) => {
       const g = guard(request, CONTACTS);
       if (g.error) return g.error;
-      const body = (await request.json()) as { name?: string; phone?: string; email?: string };
+      const body = (await request.json()) as {
+        name?: string;
+        phone?: string;
+        email?: string;
+        cpf?: string | null;
+        birthDate?: string | null;
+        sex?: MockContactSex | null;
+        address?: MockAddress | null;
+        guardianName?: string | null;
+        guardianPhone?: string | null;
+        emergencyContactName?: string | null;
+        emergencyContactPhone?: string | null;
+        insuranceName?: string | null;
+        insuranceNumber?: string | null;
+      };
       const phone = body.phone?.trim() ?? "";
       if (!body.name?.trim() || phone.length < 8) return HttpResponse.json(errorBody("BAD_REQUEST", "Nome e telefone são obrigatórios"), { status: 400 });
       if (body.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.email.trim())) return HttpResponse.json(errorBody("VALIDATION_ERROR", "E-mail inválido"), { status: 400 });
-      if (clinicalDb.patients.some((p) => (p.phoneE164 ?? "") === phone)) {
+      const effectivePhone = (p: MockPatientRow, i: number) => p.phoneE164 ?? `+55119999900${i}`;
+      if (clinicalDb.patients.some((p, i) => effectivePhone(p, i) === phone)) {
         return HttpResponse.json(errorBody("CONFLICT", "Já existe um contato com este telefone"), { status: 409 });
       }
+      let cpf: string | null = null;
+      if (body.cpf?.trim()) {
+        if (!isValidCpfMock(body.cpf)) return HttpResponse.json(errorBody("UNPROCESSABLE", "CPF inválido"), { status: 422 });
+        cpf = body.cpf.replace(/\D/g, "");
+        if (clinicalDb.patients.some((p) => p.cpf === cpf)) {
+          return HttpResponse.json(errorBody("CONFLICT", "Já existe um contato com este CPF"), { status: 409 });
+        }
+      }
+      let birthDate: string | null = null;
+      if (body.birthDate?.trim()) {
+        const raw = body.birthDate.trim();
+        const parsed = new Date(`${raw}T00:00:00`);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(raw) || Number.isNaN(parsed.getTime()) || parsed.getTime() > Date.now()) {
+          return HttpResponse.json(errorBody("UNPROCESSABLE", "Data de nascimento inválida (use YYYY-MM-DD, não futura)"), { status: 422 });
+        }
+        birthDate = raw;
+      }
+      if (body.sex && !["female", "male", "other", "not_informed"].includes(body.sex)) {
+        return HttpResponse.json(errorBody("VALIDATION_ERROR", "Sexo inválido"), { status: 400 });
+      }
+      const cleanText = (v: string | null | undefined) => (typeof v === "string" && v.trim() ? v.trim() : null);
+      const address = body.address
+        ? (Object.fromEntries(Object.entries(body.address).filter(([, v]) => typeof v === "string" && v.trim()).map(([k, v]) => [k, (v as string).trim()])) as MockAddress)
+        : null;
+      const cleanedAddress = address && Object.keys(address).length ? address : null;
       const now = new Date().toISOString();
-      const row = { id: newId(), name: body.name.trim(), phoneE164: phone, email: body.email?.trim().toLowerCase() || null, createdAt: now };
+      const row: MockPatientRow = {
+        id: newId(),
+        name: body.name.trim(),
+        phoneE164: phone,
+        email: body.email?.trim().toLowerCase() || null,
+        createdAt: now,
+        cpf,
+        birthDate,
+        sex: body.sex ?? null,
+        address: cleanedAddress,
+        guardianName: cleanText(body.guardianName),
+        guardianPhone: cleanText(body.guardianPhone),
+        emergencyContactName: cleanText(body.emergencyContactName),
+        emergencyContactPhone: cleanText(body.emergencyContactPhone),
+        insuranceName: cleanText(body.insuranceName),
+        insuranceNumber: cleanText(body.insuranceNumber),
+      };
       clinicalDb.patients.push(row);
-      const contact = { id: row.id, name: row.name, phoneE164: row.phoneE164, email: row.email, city: null, tags: [] as string[], consentContact: true, consentSource: "manual" as const, legalBasis: null, optedOut: false, optedOutAt: null, createdAt: now, updatedAt: now };
+      const contact = {
+        id: row.id,
+        name: row.name,
+        phoneE164: row.phoneE164,
+        email: row.email,
+        city: cleanedAddress?.city ?? null,
+        tags: [] as string[],
+        consentContact: true,
+        consentSource: "manual" as const,
+        legalBasis: null,
+        optedOut: false,
+        optedOutAt: null,
+        cpf: row.cpf ?? null,
+        birthDate: row.birthDate ?? null,
+        sex: row.sex ?? null,
+        address: row.address ?? null,
+        guardianName: row.guardianName ?? null,
+        guardianPhone: row.guardianPhone ?? null,
+        emergencyContactName: row.emergencyContactName ?? null,
+        emergencyContactPhone: row.emergencyContactPhone ?? null,
+        insuranceName: row.insuranceName ?? null,
+        insuranceNumber: row.insuranceNumber ?? null,
+        createdAt: now,
+        updatedAt: now,
+      };
       const opportunity = { id: newId(), contactId: row.id, stage: "NEW" as const, score: 0, estimatedValue: null, ownerType: "ai" as const, ownerUserId: null, lostReason: null, stageChangedAt: now, createdAt: now, updatedAt: now };
       return HttpResponse.json({ contact, opportunity }, { status: 201 });
     }),

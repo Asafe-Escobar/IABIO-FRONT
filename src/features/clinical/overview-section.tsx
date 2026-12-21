@@ -24,6 +24,7 @@ import { api, describeApiError, unwrap } from "@/lib/api";
 import { formatListTime } from "@/features/inbox/format";
 import { cn } from "@/lib/utils";
 
+import { PreConsultSummaryCard } from "./pre-consult-summary-card";
 import { clinicalKeys, type ClinicalTab } from "./query-keys";
 
 /** Initials for the patient avatar (first + last name, max two letters). */
@@ -472,13 +473,16 @@ function PrescriptionsCard({ pid, onNavigate }: { pid: string; onNavigate: (tab:
 
 export function OverviewSection({ pid, onNavigate }: { pid: string; onNavigate: (tab: ClinicalTab) => void }) {
   return (
-    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-      <NextAppointmentCard pid={pid} onNavigate={onNavigate} />
-      <AlertsCard pid={pid} onNavigate={onNavigate} />
-      <EvolutionCard pid={pid} onNavigate={onNavigate} />
-      <BodyCompositionCard pid={pid} onNavigate={onNavigate} />
-      <NotesCard pid={pid} onNavigate={onNavigate} />
-      <PrescriptionsCard pid={pid} onNavigate={onNavigate} />
+    <div className="space-y-4">
+      <PreConsultSummaryCard pid={pid} />
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        <NextAppointmentCard pid={pid} onNavigate={onNavigate} />
+        <AlertsCard pid={pid} onNavigate={onNavigate} />
+        <EvolutionCard pid={pid} onNavigate={onNavigate} />
+        <BodyCompositionCard pid={pid} onNavigate={onNavigate} />
+        <NotesCard pid={pid} onNavigate={onNavigate} />
+        <PrescriptionsCard pid={pid} onNavigate={onNavigate} />
+      </div>
     </div>
   );
 }

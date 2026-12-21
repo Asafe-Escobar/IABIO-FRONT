@@ -17,6 +17,8 @@ export interface SoapDocumentData {
   objective: string;
   assessment: string;
   plan: string;
+  physicalExam?: string;
+  hypotheses?: string[];
   icdCodes: string[];
   status: "validated" | "draft";
 }
@@ -82,7 +84,22 @@ export interface EvolutionDocumentData {
   timeline: EvolutionTimelineItem[];
 }
 
-export type PrintableDocumentData = SoapDocumentData | PrescriptionDocumentData | ReportDocumentData | EvolutionDocumentData;
+export interface ClinicalDocumentPrintData {
+  kind: "clinical_document";
+  patientName: string;
+  documentKindLabel: string;
+  title: string;
+  body: Record<string, unknown>;
+  issuedAt: string;
+  status: "issued" | "cancelled";
+  issuerName: string;
+  issuerSpecialty: string;
+  verificationCode: string;
+  verificationUrl: string;
+  qrDataUrl: string | null;
+}
+
+export type PrintableDocumentData = SoapDocumentData | PrescriptionDocumentData | ReportDocumentData | EvolutionDocumentData | ClinicalDocumentPrintData;
 
 const SPECIALTY_LABELS: Record<string, string> = { physician: "Médico(a)", nutritionist: "Nutricionista", nurse: "Enfermeiro(a)", physiotherapist: "Fisioterapeuta" };
 const ALERT_LEVEL_LABELS: Record<string, string> = { info: "Info", warning: "Atenção", critical: "Crítico" };
@@ -96,7 +113,59 @@ const TIMELINE_TYPE_LABELS: Record<string, string> = {
   report: "Relatório",
   evolution_ai: "IA · Evolução",
   ai_analysis: "IA · Análise",
+  vital_signs: "Sinais vitais",
+  specialty_assessment: "Avaliação por especialidade",
+  clinical_document: "Documento clínico",
 };
+const DOCUMENT_FIELD_LABELS: Record<string, string> = {
+  text: "Conteúdo",
+  content: "Conteúdo",
+  purpose: "Finalidade",
+  cid: "CID-10",
+  reason: "Motivo",
+  days: "Dias de afastamento",
+  restDays: "Dias de repouso",
+  date: "Data",
+  time: "Horário",
+  period: "Período",
+  notes: "Observações",
+  observation: "Observação",
+  observations: "Observações",
+  specialty: "Especialidade",
+  diagnosis: "Diagnóstico",
+  summary: "Resumo clínico",
+  priority: "Prioridade",
+  conclusion: "Conclusão",
+  findings: "Achados",
+  impression: "Impressão",
+  exams: "Exames solicitados",
+  items: "Itens",
+  tests: "Testes",
+  instructions: "Orientações",
+  description: "Descrição",
+};
+const PRIORITY_LABELS: Record<string, string> = { routine: "Rotina", priority: "Prioritário", urgent: "Urgente" };
+const DOC_SPECIALTY_LABELS: Record<string, string> = { physician: "Médico(a)", nutritionist: "Nutricionista", nurse: "Enfermeiro(a)", physiotherapist: "Fisioterapeuta" };
+
+function docValue(value: unknown, field?: string): string {
+  if (value == null) return "—";
+  if (typeof value === "string") {
+    const text = value.trim();
+    if (!text) return "—";
+    if (field === "priority") return PRIORITY_LABELS[text] ?? text;
+    if (field === "specialty") return DOC_SPECIALTY_LABELS[text] ?? text;
+    return text;
+  }
+  if (typeof value === "number") return field === "days" || field === "restDays" ? `${value} dia(s)` : String(value);
+  if (Array.isArray(value)) {
+    if (value.length === 0) return "—";
+    return value
+      .map((item) => (typeof item === "string" ? item : item && typeof item === "object" && "name" in item ? `${String((item as { name?: unknown }).name ?? "")}${(item as { notes?: unknown }).notes ? ` (${String((item as { notes?: unknown }).notes)})` : ""}` : docValue(item)))
+      .join("; ");
+  }
+  if (typeof value === "object") return Object.entries(value as Record<string, unknown>).map(([k, v]) => `${DOCUMENT_FIELD_LABELS[k] ?? k}: ${docValue(v, k)}`).join(" · ");
+  return String(value);
+}
 const EVOLUTION_SOURCE_LABELS: Record<string, string> = { check_in: "Check-in semanal", exam: "Exame", measurement: "Medida corporal", manual: "Sob demanda" };
 
 function formatDate(iso: string | null | undefined): string {
@@ -198,7 +267,9 @@ function SoapDocument({ data }: { data: SoapDocumentData }) {
       <section className="space-y-3">
         <SoapBlock label="S — Subjetivo" value={data.subjective} />
         <SoapBlock label="O — Objetivo" value={data.objective} />
+        <SoapBlock label="Exame físico" value={data.physicalExam ?? ""} />
         <SoapBlock label="A — Avaliação" value={data.assessment} />
+        {data.hypotheses?.length ? <SoapBlock label="Hipóteses diagnósticas" value={data.hypotheses.map((h) => `• ${h}`).join("\n")} /> : null}
         <SoapBlock label="P — Plano" value={data.plan} />
       </section>
       <section className="grid grid-cols-2 gap-4 rounded-lg border border-neutral-200 px-4 py-3 text-[12px] print-break-inside-avoid">
@@ -414,6 +485,72 @@ function EvolutionDocument({ data }: { data: EvolutionDocumentData }) {
   );
 }
 
+function ClinicalDocumentDocument({ data }: { data: ClinicalDocumentPrintData }) {
+  const cancelled = data.status === "cancelled";
+  const entries = Object.entries(data.body)
+    .map(([key, value]) => ({ key, label: DOCUMENT_FIELD_LABELS[key] ?? key, value: docValue(value, key) }))
+    .filter((entry) => entry.value !== "—");
+  return (
+    <DocumentShell
+      title={data.documentKindLabel}
+      subtitle={cancelled ? "Documento CANCELADO" : "Documento emitido"}
+      meta={`Emissão: ${formatDate(data.issuedAt)}`}
+      watermark={cancelled ? "CANCELADO" : undefined}
+      footerNote={`Verificação pública: ${data.verificationUrl}`}
+    >
+      <PatientStrip
+        patientName={data.patientName}
+        right={
+          <>
+            <p>Emitido em: {formatDateTime(data.issuedAt)}</p>
+            <p>
+              Profissional: {data.issuerName} · {DOC_SPECIALTY_LABELS[data.issuerSpecialty] ?? data.issuerSpecialty}
+            </p>
+          </>
+        }
+      />
+      <section>
+        <h2 className="font-heading text-xl font-semibold">{data.title}</h2>
+        <div className="mt-3 space-y-3">
+          {entries.length ? (
+            entries.map((entry) => (
+              <div key={entry.key} className="rounded-lg border border-neutral-200 px-4 py-3 text-[13px] print-break-inside-avoid">
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-neutral-500">{entry.label}</p>
+                <p className="mt-1 whitespace-pre-line leading-relaxed">{entry.value}</p>
+              </div>
+            ))
+          ) : (
+            <p className="text-[12px] text-neutral-600">Sem conteúdo adicional.</p>
+          )}
+        </div>
+      </section>
+      <section className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-neutral-300 px-4 py-3 print-break-inside-avoid">
+        <div className="min-w-0 space-y-1 text-[12px]">
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-neutral-500">Verificação de autenticidade</p>
+          <p>
+            Código de verificação: <strong className="font-mono text-[13px]">{data.verificationCode}</strong>
+          </p>
+          <p className="break-all">Verificação pública: {data.verificationUrl}</p>
+          <p>Status: {cancelled ? "Documento cancelado" : "Documento válido"}</p>
+        </div>
+        {data.qrDataUrl ? (
+          <figure className="text-center">
+            {/* eslint-disable-next-line @next/next/no-img-element -- QR code generated locally as a data URL */}
+            <img
+              src={data.qrDataUrl}
+              alt={`QR code de verificação do documento ${data.verificationCode}`}
+              width={112}
+              height={112}
+              className="size-28 rounded-md border border-neutral-200"
+            />
+            <figcaption className="mt-1 text-[10px] text-neutral-500">Aponte a câmera para verificar</figcaption>
+          </figure>
+        ) : null}
+      </section>
+    </DocumentShell>
+  );
+}
+
 /**
  * Renders the document in a dedicated print area attached to <body> (outside the app shell) and
  * triggers the browser print dialog ("Salvar como PDF"). Screen CSS hides the area; @media print
@@ -432,6 +569,7 @@ export function PrintableDocument({ data }: { data: PrintableDocumentData }) {
       {data.kind === "prescription" ? <PrescriptionDocument data={data} /> : null}
       {data.kind === "report" ? <ReportDocument data={data} /> : null}
       {data.kind === "evolution" ? <EvolutionDocument data={data} /> : null}
+      {data.kind === "clinical_document" ? <ClinicalDocumentDocument data={data} /> : null}
     </div>,
     document.body,
   );

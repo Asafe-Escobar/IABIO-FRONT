@@ -1917,6 +1917,24 @@ export interface paths {
                         email?: string;
                         city?: string;
                         tags?: string[];
+                        cpf?: string | null;
+                        birthDate?: string | null;
+                        sex?: ("female" | "male" | "other" | "not_informed") | null;
+                        address?: {
+                            cep?: string | null;
+                            street?: string | null;
+                            number?: string | null;
+                            complement?: string | null;
+                            district?: string | null;
+                            city?: string | null;
+                            state?: string | null;
+                        } | null;
+                        guardianName?: string | null;
+                        guardianPhone?: string | null;
+                        emergencyContactName?: string | null;
+                        emergencyContactPhone?: string | null;
+                        insuranceName?: string | null;
+                        insuranceNumber?: string | null;
                     };
                 };
             };
@@ -2176,6 +2194,24 @@ export interface paths {
                         tags?: string[];
                         /** @enum {boolean} */
                         optedOut?: true;
+                        cpf?: string | null;
+                        birthDate?: string | null;
+                        sex?: ("female" | "male" | "other" | "not_informed") | null;
+                        address?: {
+                            cep?: string | null;
+                            street?: string | null;
+                            number?: string | null;
+                            complement?: string | null;
+                            district?: string | null;
+                            city?: string | null;
+                            state?: string | null;
+                        } | null;
+                        guardianName?: string | null;
+                        guardianPhone?: string | null;
+                        emergencyContactName?: string | null;
+                        emergencyContactPhone?: string | null;
+                        insuranceName?: string | null;
+                        insuranceNumber?: string | null;
                     };
                 };
             };
@@ -11421,6 +11457,8 @@ export interface paths {
                                 objective: string;
                                 assessment: string;
                                 plan: string;
+                                physicalExam: string;
+                                hypotheses: string[];
                                 icdCodes: string[];
                                 privateNotes: string | null;
                                 /** @enum {string} */
@@ -11512,6 +11550,8 @@ export interface paths {
                         objective?: string;
                         assessment?: string;
                         plan?: string;
+                        physicalExam?: string;
+                        hypotheses?: string[];
                         icdCodes?: string[];
                         privateNotes?: string;
                         /** Format: uuid */
@@ -11540,6 +11580,8 @@ export interface paths {
                             objective: string;
                             assessment: string;
                             plan: string;
+                            physicalExam: string;
+                            hypotheses: string[];
                             icdCodes: string[];
                             privateNotes: string | null;
                             /** @enum {string} */
@@ -11647,6 +11689,8 @@ export interface paths {
                         objective?: string;
                         assessment?: string;
                         plan?: string;
+                        physicalExam?: string;
+                        hypotheses?: string[];
                         icdCodes?: string[];
                         privateNotes?: string;
                         /** Format: uuid */
@@ -11675,6 +11719,8 @@ export interface paths {
                             objective: string;
                             assessment: string;
                             plan: string;
+                            physicalExam: string;
+                            hypotheses: string[];
                             icdCodes: string[];
                             privateNotes: string | null;
                             /** @enum {string} */
@@ -11796,6 +11842,8 @@ export interface paths {
                             objective: string;
                             assessment: string;
                             plan: string;
+                            physicalExam: string;
+                            hypotheses: string[];
                             icdCodes: string[];
                             privateNotes: string | null;
                             /** @enum {string} */
@@ -13714,6 +13762,1147 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/clinical/patients/{patientContactId}/vital-signs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Sinais vitais do paciente, mais recentes primeiro. */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    patientContactId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: {
+                                /** Format: uuid */
+                                id: string;
+                                /** Format: uuid */
+                                tenantId: string;
+                                /** Format: uuid */
+                                patientContactId: string;
+                                /** Format: date-time */
+                                measuredAt: string;
+                                systolic: number | null;
+                                diastolic: number | null;
+                                heartRate: number | null;
+                                respiratoryRate: number | null;
+                                temperatureC: number | null;
+                                oxygenSaturation: number | null;
+                                weightKg: number | null;
+                                heightCm: number | null;
+                                bmi: number | null;
+                                painScale: number | null;
+                                notes: string | null;
+                                /** Format: uuid */
+                                recordedBy: string;
+                                /** Format: date-time */
+                                createdAt: string;
+                                /** Format: date-time */
+                                updatedAt: string;
+                            }[];
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** @description Registra sinais vitais (IMC calculado automaticamente quando peso e altura são informados). */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    patientContactId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: date-time */
+                        measuredAt?: string;
+                        systolic?: number;
+                        diastolic?: number;
+                        heartRate?: number;
+                        respiratoryRate?: number;
+                        temperatureC?: number;
+                        oxygenSaturation?: number;
+                        weightKg?: number;
+                        heightCm?: number;
+                        painScale?: number;
+                        notes?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** Format: uuid */
+                            id: string;
+                            /** Format: uuid */
+                            tenantId: string;
+                            /** Format: uuid */
+                            patientContactId: string;
+                            /** Format: date-time */
+                            measuredAt: string;
+                            systolic: number | null;
+                            diastolic: number | null;
+                            heartRate: number | null;
+                            respiratoryRate: number | null;
+                            temperatureC: number | null;
+                            oxygenSaturation: number | null;
+                            weightKg: number | null;
+                            heightCm: number | null;
+                            bmi: number | null;
+                            painScale: number | null;
+                            notes: string | null;
+                            /** Format: uuid */
+                            recordedBy: string;
+                            /** Format: date-time */
+                            createdAt: string;
+                            /** Format: date-time */
+                            updatedAt: string;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/clinical/patients/{patientContactId}/clinical-profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Perfil clínico do paciente (um por paciente/tenant). */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    patientContactId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** Format: uuid */
+                            id: string;
+                            /** Format: uuid */
+                            tenantId: string;
+                            /** Format: uuid */
+                            patientContactId: string;
+                            bloodType: string | null;
+                            chronicConditions: string[];
+                            surgeries: string[];
+                            familyHistory: string | null;
+                            currentMedications: string[];
+                            lifestyle: string | null;
+                            gynecologicalObstetricHistory: string | null;
+                            notes: string | null;
+                            updatedBy: string | null;
+                            /** Format: date-time */
+                            createdAt: string;
+                            /** Format: date-time */
+                            updatedAt: string;
+                        } | null;
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        /** @description Cria ou atualiza o perfil clínico do paciente (upsert, com auditoria). */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    patientContactId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        bloodType?: string | null;
+                        chronicConditions?: string[];
+                        surgeries?: string[];
+                        familyHistory?: string | null;
+                        currentMedications?: string[];
+                        lifestyle?: string | null;
+                        gynecologicalObstetricHistory?: string | null;
+                        notes?: string | null;
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** Format: uuid */
+                            id: string;
+                            /** Format: uuid */
+                            tenantId: string;
+                            /** Format: uuid */
+                            patientContactId: string;
+                            bloodType: string | null;
+                            chronicConditions: string[];
+                            surgeries: string[];
+                            familyHistory: string | null;
+                            currentMedications: string[];
+                            lifestyle: string | null;
+                            gynecologicalObstetricHistory: string | null;
+                            notes: string | null;
+                            updatedBy: string | null;
+                            /** Format: date-time */
+                            createdAt: string;
+                            /** Format: date-time */
+                            updatedAt: string;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/clinical/patients/{patientContactId}/specialty-assessments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Avaliações por especialidade do paciente (filtro opcional por especialidade). */
+        get: {
+            parameters: {
+                query?: {
+                    specialty?: "physician" | "nutritionist" | "nurse" | "physiotherapist";
+                };
+                header?: never;
+                path: {
+                    patientContactId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: {
+                                /** Format: uuid */
+                                id: string;
+                                /** Format: uuid */
+                                tenantId: string;
+                                /** Format: uuid */
+                                patientContactId: string;
+                                /** Format: uuid */
+                                professionalUserId: string;
+                                /** @enum {string} */
+                                specialty: "physician" | "nutritionist" | "nurse" | "physiotherapist";
+                                /** Format: date-time */
+                                assessedAt: string;
+                                data: {
+                                    [key: string]: unknown;
+                                };
+                                notes: string | null;
+                                /** Format: date-time */
+                                createdAt: string;
+                                /** Format: date-time */
+                                updatedAt: string;
+                            }[];
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** @description Registra uma avaliação da especialidade (dados validados conforme a especialidade, até 20 mil caracteres). */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    patientContactId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        specialty: "physician" | "nutritionist" | "nurse" | "physiotherapist";
+                        /** Format: date-time */
+                        assessedAt?: string;
+                        data: {
+                            [key: string]: unknown;
+                        };
+                        notes?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** Format: uuid */
+                            id: string;
+                            /** Format: uuid */
+                            tenantId: string;
+                            /** Format: uuid */
+                            patientContactId: string;
+                            /** Format: uuid */
+                            professionalUserId: string;
+                            /** @enum {string} */
+                            specialty: "physician" | "nutritionist" | "nurse" | "physiotherapist";
+                            /** Format: date-time */
+                            assessedAt: string;
+                            data: {
+                                [key: string]: unknown;
+                            };
+                            notes: string | null;
+                            /** Format: date-time */
+                            createdAt: string;
+                            /** Format: date-time */
+                            updatedAt: string;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/clinical/patients/{patientContactId}/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Documentos clínicos do paciente (atestados, declarações, encaminhamentos, laudos e solicitações de exames). */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    patientContactId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: {
+                                /** Format: uuid */
+                                id: string;
+                                /** Format: uuid */
+                                tenantId: string;
+                                /** Format: uuid */
+                                patientContactId: string;
+                                /** Format: uuid */
+                                doctorUserId: string;
+                                /** @enum {string} */
+                                kind: "medical_certificate" | "attendance_declaration" | "referral" | "medical_report" | "exam_request";
+                                title: string;
+                                body: {
+                                    [key: string]: unknown;
+                                };
+                                /** @enum {string} */
+                                status: "issued" | "cancelled";
+                                /** Format: date-time */
+                                issuedAt: string;
+                                verificationCode: string;
+                                /** Format: date-time */
+                                createdAt: string;
+                                /** Format: date-time */
+                                updatedAt: string;
+                            }[];
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** @description Emite um documento clínico com código de verificação para QR e corpo validado conforme o tipo. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    patientContactId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        kind: "medical_certificate" | "attendance_declaration" | "referral" | "medical_report" | "exam_request";
+                        title: string;
+                        body: {
+                            [key: string]: unknown;
+                        };
+                        /** Format: date-time */
+                        issuedAt?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** Format: uuid */
+                            id: string;
+                            /** Format: uuid */
+                            tenantId: string;
+                            /** Format: uuid */
+                            patientContactId: string;
+                            /** Format: uuid */
+                            doctorUserId: string;
+                            /** @enum {string} */
+                            kind: "medical_certificate" | "attendance_declaration" | "referral" | "medical_report" | "exam_request";
+                            title: string;
+                            body: {
+                                [key: string]: unknown;
+                            };
+                            /** @enum {string} */
+                            status: "issued" | "cancelled";
+                            /** Format: date-time */
+                            issuedAt: string;
+                            verificationCode: string;
+                            /** Format: date-time */
+                            createdAt: string;
+                            /** Format: date-time */
+                            updatedAt: string;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/clinical/documents/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Cancela um documento clínico emitido. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** Format: uuid */
+                            id: string;
+                            /** Format: uuid */
+                            tenantId: string;
+                            /** Format: uuid */
+                            patientContactId: string;
+                            /** Format: uuid */
+                            doctorUserId: string;
+                            /** @enum {string} */
+                            kind: "medical_certificate" | "attendance_declaration" | "referral" | "medical_report" | "exam_request";
+                            title: string;
+                            body: {
+                                [key: string]: unknown;
+                            };
+                            /** @enum {string} */
+                            status: "issued" | "cancelled";
+                            /** Format: date-time */
+                            issuedAt: string;
+                            verificationCode: string;
+                            /** Format: date-time */
+                            createdAt: string;
+                            /** Format: date-time */
+                            updatedAt: string;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/public/clinical-documents/{code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Verificação pública de documento clínico pelo código do QR (dados mínimos, sem login). */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    code: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {string} */
+                            kind: "medical_certificate" | "attendance_declaration" | "referral" | "medical_report" | "exam_request";
+                            title: string;
+                            patientName: string | null;
+                            /** Format: date-time */
+                            issuedAt: string;
+                            issuerName: string;
+                            /** @enum {string} */
+                            specialty: "physician" | "nutritionist" | "nurse" | "physiotherapist";
+                            body: {
+                                [key: string]: unknown;
+                            };
+                            /** @enum {string} */
+                            status: "issued" | "cancelled";
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/clinical/patients/{patientContactId}/ai-analyses": {
         parameters: {
             query?: never;
@@ -13895,6 +15084,226 @@ export interface paths {
                                 }[];
                                 suggestedQuestions: string[];
                                 nextSteps: string[];
+                            };
+                            tokensIn: number;
+                            tokensOut: number;
+                            latencyMs: number | null;
+                            /** Format: date-time */
+                            createdAt: string;
+                            /** Format: date-time */
+                            updatedAt: string;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/clinical/patients/{patientContactId}/pre-consult-summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Últimos 5 resumos pré-consulta gerados por IA para o paciente. */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    patientContactId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: {
+                                /** Format: uuid */
+                                id: string;
+                                /** Format: uuid */
+                                tenantId: string;
+                                /** Format: uuid */
+                                patientContactId: string;
+                                /** Format: uuid */
+                                requestedBy: string;
+                                promptVersion: string;
+                                model: string;
+                                analysis: {
+                                    objective: string;
+                                    relevantHistory: string[];
+                                    allergiesMedications: string[];
+                                    pendingExams: string[];
+                                    attentionPoints: string[];
+                                };
+                                tokensIn: number;
+                                tokensOut: number;
+                                latencyMs: number | null;
+                                /** Format: date-time */
+                                createdAt: string;
+                                /** Format: date-time */
+                                updatedAt: string;
+                            }[];
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** @description Gera um resumo pré-consulta com IA (objetivo, histórico relevante, alergias/medicações, exames pendentes e pontos de atenção) e persiste o resultado. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    patientContactId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** Format: uuid */
+                            id: string;
+                            /** Format: uuid */
+                            tenantId: string;
+                            /** Format: uuid */
+                            patientContactId: string;
+                            /** Format: uuid */
+                            requestedBy: string;
+                            promptVersion: string;
+                            model: string;
+                            analysis: {
+                                objective: string;
+                                relevantHistory: string[];
+                                allergiesMedications: string[];
+                                pendingExams: string[];
+                                attentionPoints: string[];
                             };
                             tokensIn: number;
                             tokensOut: number;
@@ -15834,7 +17243,7 @@ export interface paths {
                             items: {
                                 id: string;
                                 /** @enum {string} */
-                                type: "appointment" | "clinical_note" | "measurement" | "exam" | "prescription" | "check_in" | "report" | "evolution_ai" | "ai_analysis";
+                                type: "appointment" | "clinical_note" | "measurement" | "exam" | "prescription" | "check_in" | "report" | "evolution_ai" | "ai_analysis" | "vital_signs" | "specialty_assessment" | "clinical_document";
                                 /** Format: date-time */
                                 at: string;
                                 title: string;
@@ -16720,6 +18129,24 @@ export interface components {
             legalBasis: string | null;
             optedOut: boolean;
             optedOutAt: string | null;
+            cpf: string | null;
+            birthDate: string | null;
+            sex: ("female" | "male" | "other" | "not_informed") | null;
+            address: {
+                cep?: string | null;
+                street?: string | null;
+                number?: string | null;
+                complement?: string | null;
+                district?: string | null;
+                city?: string | null;
+                state?: string | null;
+            } | null;
+            guardianName: string | null;
+            guardianPhone: string | null;
+            emergencyContactName: string | null;
+            emergencyContactPhone: string | null;
+            insuranceName: string | null;
+            insuranceNumber: string | null;
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
