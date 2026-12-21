@@ -143,3 +143,60 @@
     font-family: var(--font-heading);
   }
 }
+
+/* ---------------------------------------------------------------- printable clinical documents */
+@media screen {
+  .print-area {
+    display: none;
+  }
+}
+
+@media print {
+  @page {
+    size: A4;
+    margin: 16mm;
+  }
+  html,
+  body {
+    background: #fff !important;
+    color: #111827 !important;
+  }
+  /* Only the dedicated print area is printed: sidebar, header, tabs and controls are not rendered. */
+  body > *:not(#print-area) {
+    display: none !important;
+  }
+  #print-area {
+    display: block !important;
+    position: static !important;
+    width: auto !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    color: #111827 !important;
+    background: #fff !important;
+    font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  #print-area .print-watermark {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+  }
+  #print-area .print-watermark span {
+    transform: rotate(-32deg);
+    font-size: 104px;
+    font-weight: 800;
+    letter-spacing: 0.18em;
+    color: rgba(220, 38, 38, 0.12);
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+  #print-area .print-break-inside-avoid {
+    break-inside: avoid;
+  }
+}

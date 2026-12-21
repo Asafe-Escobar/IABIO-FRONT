@@ -1,6 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { PrinterIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -13,10 +14,13 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { api, ApiError, describeApiError, unwrap } from "@/lib/api";
+import type { paths } from "@/lib/api/schema";
+import { useCurrentUser } from "@/lib/auth/auth-provider";
 import { actionErrorMessage } from "@/features/inbox/errors";
 import { cn } from "@/lib/utils";
 import { formatListTime } from "@/features/inbox/format";
 import { EXAM_FILE_ACCEPT, openExamAttachment, uploadExamAttachment, validateExamFile } from "@/features/clinical/exam-files";
+import { usePrintableDocument } from "@/features/clinical/printable-document";
 
 const KEY = ["patient"] as const;
 const card = "rounded-2xl border bg-card p-5";
@@ -222,34 +226,66 @@ function ConsentsCard() {
   );
 }
 
-export function PatientPortalPage() {
+type PatientReport = paths["/v1/patient/reports"]["get"]["responses"][200]["content"]["application/json"]["items"][number];
+
+function ReportCard({ report, patientName }: { report: PatientReport; patientName: string }) {
+  const { print, printArea } = usePrintableDocument();
+  return (
+    <article className={card}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="font-sans text-[15px] font-semibold">{report.title}</h3>
+        <span className="text-xs text-muted-foreground">{report.publishedAt ? formatListTime(report.publishedAt) : ""}</span>
+      </div>
+      <p className="mt-2 text-sm whitespace-pre-line">{report.summary}</p>
+      {report.focus90Days ? (
+        <p className="mt-3 rounded-lg bg-muted px-3 py-2 text-sm">
+          <strong>Foco dos próximos 90 dias:</strong> {report.focus90Days}
+        </p>
+      ) : null}
+      <div className="mt-3">
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() =>
+            print({
+              kind: "report",
+              patientName,
+              title: report.title,
+              summary: report.summary,
+              focus90Days: report.focus90Days,
+              publishedAt: report.publishedAt,
+              professionalName: null,
+            })
+          }
+        >
+          <PrinterIcon aria-hidden />
+          Imprimir / Salvar PDF
+        </Button>
+      </div>
+      {printArea}
+    </article>
+  );
+}
+
+function PatientPortalContent() {
+  const me = useCurrentUser();
   const reports = useQuery({ queryKey: [...KEY, "reports"], queryFn: ({ signal }) => unwrap(api.GET("/v1/patient/reports", { signal })) });
   const prescriptions = useQuery({ queryKey: [...KEY, "prescriptions"], queryFn: ({ signal }) => unwrap(api.GET("/v1/patient/prescriptions", { signal })) });
   const measurements = useQuery({ queryKey: [...KEY, "measurements"], queryFn: ({ signal }) => unwrap(api.GET("/v1/patient/measurements", { signal })) });
   const appointments = useQuery({ queryKey: [...KEY, "appointments"], queryFn: ({ signal }) => unwrap(api.GET("/v1/patient/appointments", { signal })) });
 
   return (
-    <PageGuard>
-      <div className="space-y-6">
-        <PageHeader title="Meu portal" description="Seus relatórios, receitas, exames, evolução e acompanhamento." />
+    <div className="space-y-6">
+      <PageHeader title="Meu portal" description="Seus relatórios, receitas, exames, evolução e acompanhamento." />
 
-        <section aria-labelledby="reports-heading" className="space-y-3">
-          <h2 id="reports-heading" className="font-sans text-lg font-semibold">Relatórios publicados</h2>
-          {reports.isPending ? <LoadingState rows={2} /> : reports.isError ? <ErrorState description={describeApiError(reports.error)} onRetry={() => void reports.refetch()} /> : reports.data.items.length === 0 ? (
-            <EmptyState title="Nenhum relatório publicado" description="Quando seu médico publicar um relatório, ele aparece aqui." />
-          ) : (
-            reports.data.items.map((r) => (
-              <article key={r.id} className={card}>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="font-sans text-[15px] font-semibold">{r.title}</h3>
-                  <span className="text-xs text-muted-foreground">{r.publishedAt ? formatListTime(r.publishedAt) : ""}</span>
-                </div>
-                <p className="mt-2 text-sm whitespace-pre-line">{r.summary}</p>
-                {r.focus90Days ? <p className="mt-3 rounded-lg bg-muted px-3 py-2 text-sm"><strong>Foco dos próximos 90 dias:</strong> {r.focus90Days}</p> : null}
-              </article>
-            ))
-          )}
-        </section>
+      <section aria-labelledby="reports-heading" className="space-y-3">
+        <h2 id="reports-heading" className="font-sans text-lg font-semibold">Relatórios publicados</h2>
+        {reports.isPending ? <LoadingState rows={2} /> : reports.isError ? <ErrorState description={describeApiError(reports.error)} onRetry={() => void reports.refetch()} /> : reports.data.items.length === 0 ? (
+          <EmptyState title="Nenhum relatório publicado" description="Quando seu médico publicar um relatório, ele aparece aqui." />
+        ) : (
+          reports.data.items.map((r) => <ReportCard key={r.id} report={r} patientName={me.name} />)
+        )}
+      </section>
 
         <div className="grid gap-6 lg:grid-cols-2">
           <section aria-labelledby="rx-heading" className={card}>
@@ -323,7 +359,14 @@ export function PatientPortalPage() {
           <ExamsCard />
           <ConsentsCard />
         </div>
-      </div>
+    </div>
+  );
+}
+
+export function PatientPortalPage() {
+  return (
+    <PageGuard>
+      <PatientPortalContent />
     </PageGuard>
   );
 }

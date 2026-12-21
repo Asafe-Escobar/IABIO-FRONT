@@ -11,6 +11,7 @@ import {
   HeartPulseIcon,
   LayoutDashboardIcon,
   PillIcon,
+  PrinterIcon,
   ScaleIcon,
   SearchIcon,
   SparklesIcon,
@@ -21,6 +22,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
+import QRCode from "qrcode";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -33,14 +35,24 @@ import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { api, ApiError, describeApiError, unwrap } from "@/lib/api";
+import type { paths } from "@/lib/api/schema";
 import { EvolutionSection } from "./evolution-section";
 import { EXAM_FILE_ACCEPT, openExamAttachment, uploadExamAttachment, validateExamFile } from "./exam-files";
 import { OverviewSection, PatientHero, patientInitials } from "./overview-section";
+import { usePrintableDocument } from "./printable-document";
 import { clinicalKeys, type ClinicalTab } from "./query-keys";
 import { useInvalidate } from "./use-invalidate";
 import { actionErrorMessage } from "@/features/inbox/errors";
 import { formatListTime } from "@/features/inbox/format";
 import { cn } from "@/lib/utils";
+
+type ClinicalNote = paths["/v1/clinical/patients/{patientContactId}/notes"]["get"]["responses"][200]["content"]["application/json"]["items"][number];
+type Prescription = paths["/v1/clinical/patients/{patientContactId}/prescriptions"]["get"]["responses"][200]["content"]["application/json"]["items"][number];
+type ClinicalReport = paths["/v1/clinical/patients/{patientContactId}/reports"]["get"]["responses"][200]["content"]["application/json"]["items"][number];
+interface ProfessionalOption {
+  id: string;
+  name: string;
+}
 
 const card = "rounded-2xl border bg-card p-5";
 const emptyCard = "rounded-2xl border-border bg-card";
@@ -95,12 +107,28 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
   );
 }
 
-function NotesSection({ pid }: { pid: string }) {
+function NotesSection({ pid, patientName }: { pid: string; patientName: string }) {
   const invalidate = useInvalidate();
+  const { print, printArea } = usePrintableDocument();
   const notes = useQuery({
     queryKey: clinicalKeys.notes(pid),
     queryFn: ({ signal }) => unwrap(api.GET("/v1/clinical/patients/{patientContactId}/notes", { params: { path: { patientContactId: pid } }, signal })),
   });
+  const printNote = (note: ClinicalNote) =>
+    print({
+      kind: "soap",
+      patientName,
+      createdAt: note.createdAt,
+      validatedAt: note.validatedAt,
+      authorName: note.authorName ?? "Equipe clínica",
+      specialty: SPECIALTY_LABELS[note.authorSpecialty ?? "physician"] ?? note.authorSpecialty ?? "Médico(a)",
+      subjective: note.subjective,
+      objective: note.objective,
+      assessment: note.assessment,
+      plan: note.plan,
+      icdCodes: note.icdCodes,
+      status: note.status,
+    });
   const empty = { subjective: "", objective: "", assessment: "", plan: "", icdCodes: "", privateNotes: "" };
   const [form, setForm] = useState(empty);
   const [spec, setSpec] = useState("all");
@@ -209,16 +237,21 @@ function NotesSection({ pid }: { pid: string }) {
             </dl>
             {note.icdCodes.length ? <p className="mt-2 text-xs text-muted-foreground">CID: {note.icdCodes.join(", ")}</p> : null}
             {note.privateNotes ? <p className="mt-2 rounded-lg bg-muted px-3 py-2 text-xs">Notas privadas: {note.privateNotes}</p> : null}
-            {note.status === "draft" ? (
-              <div className="mt-3">
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              {note.status === "draft" ? (
                 <Button size="sm" onClick={() => validate.mutate(note.id)} disabled={validate.isPending}>
                   Validar prontuário
                 </Button>
-              </div>
-            ) : null}
+              ) : null}
+              <Button size="sm" variant="outline" onClick={() => printNote(note)}>
+                <PrinterIcon aria-hidden />
+                Imprimir / Salvar PDF
+              </Button>
+            </div>
           </article>
         ))
       )}
+      {printArea}
     </div>
   );
 }
@@ -445,12 +478,36 @@ function ExamsSection({ pid }: { pid: string }) {
   );
 }
 
-function PrescriptionsSection({ pid }: { pid: string }) {
+function PrescriptionsSection({ pid, patientName, professionals }: { pid: string; patientName: string; professionals: ProfessionalOption[] }) {
   const invalidate = useInvalidate();
+  const { print, printArea } = usePrintableDocument();
   const list = useQuery({
     queryKey: clinicalKeys.prescriptions(pid),
     queryFn: ({ signal }) => unwrap(api.GET("/v1/clinical/patients/{patientContactId}/prescriptions", { params: { path: { patientContactId: pid } }, signal })),
   });
+  const printPrescription = async (rx: Prescription) => {
+    const verificationCode = rx.verificationCode;
+    let qrDataUrl: string | null = null;
+    if (verificationCode) {
+      try {
+        qrDataUrl = await QRCode.toDataURL(verificationCode, { margin: 1, width: 220 });
+      } catch {
+        qrDataUrl = null;
+      }
+    }
+    print({
+      kind: "prescription",
+      patientName,
+      kindLabel: PRESCRIPTION_KINDS.find((k) => k.value === rx.kind)?.label ?? rx.kind,
+      createdAt: rx.createdAt,
+      signedAt: rx.signedAt,
+      professionalName: professionals.find((m) => m.id === rx.doctorUserId)?.name ?? "Equipe clínica",
+      items: rx.items,
+      notes: rx.notes,
+      verificationCode,
+      qrDataUrl,
+    });
+  };
   const [form, setForm] = useState({ kind: "simple", name: "", dose: "", frequency: "", notes: "" });
   const [override, setOverride] = useState<Record<string, string>>({});
   const add = useMutation({
@@ -524,7 +581,13 @@ function PrescriptionsSection({ pid }: { pid: string }) {
                 </ul>
               ) : null}
               {rx.status === "signed" ? (
-                <p className="mt-2 text-xs text-muted-foreground">Assinada em {rx.signedAt ? formatListTime(rx.signedAt) : "—"} · código de verificação <code>{rx.verificationCode}</code></p>
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs text-muted-foreground">Assinada em {rx.signedAt ? formatListTime(rx.signedAt) : "—"} · código de verificação <code>{rx.verificationCode}</code></p>
+                  <Button size="sm" variant="outline" onClick={() => void printPrescription(rx)}>
+                    <PrinterIcon aria-hidden />
+                    Imprimir / Salvar PDF
+                  </Button>
+                </div>
               ) : rx.status === "draft" ? (
                 <div className="mt-3 space-y-2">
                   {severe ? (
@@ -539,6 +602,7 @@ function PrescriptionsSection({ pid }: { pid: string }) {
           );
         })
       )}
+      {printArea}
     </div>
   );
 }
@@ -587,12 +651,23 @@ function AlertsSection() {
   );
 }
 
-function ReportsSection({ pid }: { pid: string }) {
+function ReportsSection({ pid, patientName, professionals }: { pid: string; patientName: string; professionals: ProfessionalOption[] }) {
   const invalidate = useInvalidate();
+  const { print, printArea } = usePrintableDocument();
   const list = useQuery({
     queryKey: clinicalKeys.reports(pid),
     queryFn: ({ signal }) => unwrap(api.GET("/v1/clinical/patients/{patientContactId}/reports", { params: { path: { patientContactId: pid } }, signal })),
   });
+  const printReport = (report: ClinicalReport) =>
+    print({
+      kind: "report",
+      patientName,
+      title: report.title,
+      summary: report.summary,
+      focus90Days: report.focus90Days,
+      publishedAt: report.publishedAt,
+      professionalName: professionals.find((m) => m.id === report.doctorUserId)?.name ?? null,
+    });
   const [form, setForm] = useState({ title: "", summary: "", focus90Days: "", publish: true });
   const add = useMutation({
     mutationFn: () =>
@@ -636,15 +711,24 @@ function ReportsSection({ pid }: { pid: string }) {
       ) : (
         list.data.items.map((r) => (
           <article key={r.id} className={card}>
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-sm font-semibold">{r.title}</p>
               <span className={cn("rounded-md px-2 py-0.5 text-xs", r.status === "published" ? "bg-emerald-500/10 text-emerald-700" : "bg-amber-500/10 text-amber-700")}>{r.status === "published" ? "Publicado" : "Rascunho"}</span>
             </div>
             <p className="mt-2 text-sm">{r.summary}</p>
             {r.focus90Days ? <p className="mt-1 text-xs text-muted-foreground">Próximos 90 dias: {r.focus90Days}</p> : null}
+            {r.status === "published" ? (
+              <div className="mt-3">
+                <Button size="sm" variant="outline" onClick={() => printReport(r)}>
+                  <PrinterIcon aria-hidden />
+                  Imprimir / Salvar PDF
+                </Button>
+              </div>
+            ) : null}
           </article>
         ))
       )}
+      {printArea}
     </div>
   );
 }
@@ -737,6 +821,8 @@ function ClinicalContent() {
   const items = patients.data?.items ?? [];
   const current = chosen && items.some((p) => p.id === chosen) ? chosen : (items[0]?.id ?? null);
   const selected = items.find((p) => p.id === current);
+  const patientName = selected?.name ?? "Paciente";
+  const professionals: ProfessionalOption[] = (team.data?.items ?? []).map((member) => ({ id: member.id, name: member.name }));
   const term = search.trim().toLowerCase();
   const filtered = term ? items.filter((p) => (p.name ?? "").toLowerCase().includes(term)) : items;
 
@@ -870,7 +956,7 @@ function ClinicalContent() {
           </aside>
           {selected && current ? (
             <div className="min-w-0 space-y-4">
-              <PatientHero pid={current} name={selected.name ?? "Paciente"} onNavigate={setTab} />
+              <PatientHero pid={current} name={patientName} onNavigate={setTab} />
               <Tabs value={tab} onValueChange={(value) => setTab(value as ClinicalTab)}>
                 <TabsList className="flex h-auto w-full flex-wrap justify-start gap-1 rounded-2xl border bg-card p-1.5 shadow-xs group-data-horizontal/tabs:h-auto">
                   {CLINICAL_TABS.map(({ value, label, icon: Icon }) => (
@@ -887,15 +973,21 @@ function ClinicalContent() {
                 <TabsContent value="overview" className="pt-1">
                   <OverviewSection key={`ov-${current}`} pid={current} onNavigate={setTab} />
                 </TabsContent>
-                <TabsContent value="notes" className="pt-1"><NotesSection key={`n-${current}`} pid={current} /></TabsContent>
+                <TabsContent value="notes" className="pt-1">
+                  <NotesSection key={`n-${current}`} pid={current} patientName={patientName} />
+                </TabsContent>
                 <TabsContent value="evolution" className="pt-1">
-                  <EvolutionSection key={`ev-${current}`} pid={current} onNavigate={setTab} />
+                  <EvolutionSection key={`ev-${current}`} pid={current} patientName={patientName} onNavigate={setTab} />
                 </TabsContent>
                 <TabsContent value="exams" className="pt-1"><ExamsSection key={`e-${current}`} pid={current} /></TabsContent>
                 <TabsContent value="body" className="pt-1"><BodySection key={`b-${current}`} pid={current} /></TabsContent>
-                <TabsContent value="prescriptions" className="pt-1"><PrescriptionsSection key={`p-${current}`} pid={current} /></TabsContent>
+                <TabsContent value="prescriptions" className="pt-1">
+                  <PrescriptionsSection key={`p-${current}`} pid={current} patientName={patientName} professionals={professionals} />
+                </TabsContent>
                 <TabsContent value="alerts" className="pt-1"><AlertsSection /></TabsContent>
-                <TabsContent value="reports" className="pt-1"><ReportsSection key={`r-${current}`} pid={current} /></TabsContent>
+                <TabsContent value="reports" className="pt-1">
+                  <ReportsSection key={`r-${current}`} pid={current} patientName={patientName} professionals={professionals} />
+                </TabsContent>
                 <TabsContent value="ai" className="pt-1"><AiAnalysisSection key={`ai-${current}`} pid={current} /></TabsContent>
               </Tabs>
             </div>

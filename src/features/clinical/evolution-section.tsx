@@ -4,7 +4,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
 
-import { SparklesIcon, ActivityIcon, HistoryIcon } from "lucide-react";
+import { ActivityIcon, HistoryIcon, PrinterIcon, SparklesIcon } from "lucide-react";
 
 import { EmptyState, ErrorState, LoadingState } from "@/components/states/states";
 import { Button } from "@/components/ui/button";
@@ -13,6 +13,7 @@ import { actionErrorMessage } from "@/features/inbox/errors";
 import { formatListTime } from "@/features/inbox/format";
 import { cn } from "@/lib/utils";
 
+import { usePrintableDocument } from "./printable-document";
 import { clinicalKeys, type ClinicalTab } from "./query-keys";
 import { useInvalidate } from "./use-invalidate";
 
@@ -125,15 +126,44 @@ function EvolutionAiCard({ pid }: { pid: string }) {
   );
 }
 
-export function EvolutionSection({ pid, onNavigate }: { pid: string; onNavigate?: (tab: ClinicalTab) => void }) {
+export function EvolutionSection({
+  pid,
+  patientName,
+  onNavigate,
+}: {
+  pid: string;
+  patientName: string;
+  onNavigate?: (tab: ClinicalTab) => void;
+}) {
+  const { print, printArea } = usePrintableDocument();
   const timeline = useQuery({
     queryKey: clinicalKeys.timeline(pid),
     queryFn: ({ signal }) => unwrap(api.GET("/v1/clinical/patients/{patientContactId}/timeline", { params: { path: { patientContactId: pid } }, signal })),
   });
+  const evolution = useQuery({
+    queryKey: clinicalKeys.evolution(pid),
+    queryFn: ({ signal }) => unwrap(api.GET("/v1/clinical/patients/{patientContactId}/evolution", { params: { path: { patientContactId: pid } }, signal })),
+  });
   const [type, setType] = useState("all");
   const items = (timeline.data?.items ?? []).filter((e) => type === "all" || e.type === type);
+  const printSummary = () =>
+    print({
+      kind: "evolution",
+      patientName,
+      generatedAt: new Date().toISOString(),
+      latest: evolution.data?.items[0] ?? null,
+      timeline: timeline.data?.items ?? [],
+    });
   return (
     <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs text-muted-foreground">Leitura de evolução por IA e linha do tempo completa do paciente, prontas para imprimir ou salvar em PDF.</p>
+        <Button size="sm" variant="outline" onClick={printSummary} disabled={timeline.isPending || evolution.isPending}>
+          <PrinterIcon aria-hidden />
+          Imprimir resumo da evolução
+        </Button>
+      </div>
+      {printArea}
       <EvolutionAiCard pid={pid} />
       <section aria-labelledby="timeline-heading" className={card}>
         <div className="flex flex-wrap items-center justify-between gap-2">

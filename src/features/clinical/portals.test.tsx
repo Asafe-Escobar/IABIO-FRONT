@@ -15,6 +15,13 @@ vi.mock("next/navigation", () => ({
   usePathname: () => nav.pathname,
   useParams: () => ({}),
 }));
+vi.mock("qrcode", () => ({ default: { toDataURL: vi.fn(async () => "data:image/png;base64,QR") } }));
+
+function printArea(): HTMLElement {
+  const area = document.getElementById("print-area");
+  if (!area) throw new Error("print area was not rendered");
+  return area;
+}
 
 describe("sector hierarchy (navigation)", () => {
   it("gives each sector only its own portal", () => {
@@ -381,6 +388,145 @@ describe("clinical overview (default tab)", () => {
   });
 });
 
+describe("printable clinical documents", () => {
+  it("prints a validated SOAP note and a draft with the RASCUNHO watermark", async () => {
+    const print = vi.spyOn(window, "print").mockImplementation(() => {});
+    clinicalDb.notes.unshift({
+      id: "n-draft",
+      patientContactId: "p-0001",
+      doctorUserId: "3e0b4c5d-6f7a-4b8c-9d2e-3f4a5b6c7d8e",
+      subjective: "Sono irregular há duas semanas.",
+      objective: "Peso 72,5 kg.",
+      assessment: "Hipótese de privação de sono.",
+      plan: "Higiene do sono.",
+      icdCodes: [],
+      privateNotes: "Nota privada não deve ser impressa.",
+      status: "draft",
+      createdAt: new Date().toISOString(),
+      validatedAt: null,
+      authorName: "Dra. Helena Médica",
+      authorSpecialty: "physician",
+    });
+    signIn("doctor");
+    nav.pathname = "/clinical";
+    renderWithProviders(<ClinicalPage />);
+    const user = userEvent.setup();
+    await screen.findByRole("heading", { name: "Maria Souza", level: 2 });
+    await user.click(screen.getByRole("tab", { name: "Prontuário SOAP" }));
+    await screen.findByText("Sono irregular há duas semanas.");
+
+    // draft note: watermark RASCUNHO
+    const draftCard = screen.getByText("Sono irregular há duas semanas.").closest("article")!;
+    await user.click(within(draftCard).getByRole("button", { name: "Imprimir / Salvar PDF" }));
+    await waitFor(() => expect(print).toHaveBeenCalledTimes(1));
+    let area = printArea();
+    expect(within(area).getByText("Minha Clínica")).toBeInTheDocument();
+    expect(within(area).getByText("Maria Souza")).toBeInTheDocument();
+    expect(within(area).getByText("RASCUNHO")).toBeInTheDocument();
+    expect(within(area).getByText("Sono irregular há duas semanas.")).toBeInTheDocument();
+    expect(within(area).getByText("Hipótese de privação de sono.")).toBeInTheDocument();
+    expect(within(area).getAllByText(/Dra\. Helena Médica/).length).toBeGreaterThan(0);
+    expect(within(area).queryByText(/Nota privada não deve ser impressa/)).not.toBeInTheDocument();
+    expect(within(area).getByText("Documento gerado pelo sistema · Minha Clínica")).toBeInTheDocument();
+
+    // validated note: no watermark, brings CID and the SOAP content (private notes never printed)
+    const validatedCard = screen.getByText("Cansaço à tarde e sono ruim.").closest("article")!;
+    await user.click(within(validatedCard).getByRole("button", { name: "Imprimir / Salvar PDF" }));
+    await waitFor(() => expect(print).toHaveBeenCalledTimes(2));
+    area = printArea();
+    expect(within(area).getByText("Prontuário validado")).toBeInTheDocument();
+    expect(within(area).getByText("E88.8")).toBeInTheDocument();
+    expect(within(area).getByText("Ajuste alimentar e caminhada 3x/semana")).toBeInTheDocument();
+    expect(within(area).queryByText("RASCUNHO")).not.toBeInTheDocument();
+    expect(within(area).queryByText(/Paciente ansiosa com exames/)).not.toBeInTheDocument();
+    expect(within(area).getAllByText(/Dra\. Helena Médica/).length).toBeGreaterThan(0);
+    print.mockRestore();
+  });
+
+  it("prints a signed prescription with verification code and QR code, and hides the print button on drafts", async () => {
+    const print = vi.spyOn(window, "print").mockImplementation(() => {});
+    signIn("doctor");
+    nav.pathname = "/clinical";
+    renderWithProviders(<ClinicalPage />);
+    const user = userEvent.setup();
+    await screen.findByRole("heading", { name: "Maria Souza", level: 2 });
+    await user.click(screen.getByRole("tab", { name: "Receitas" }));
+
+    const signedCard = (await screen.findByText(/Suplemento ·/)).closest("article")!;
+    await user.click(within(signedCard).getByRole("button", { name: "Imprimir / Salvar PDF" }));
+    await waitFor(() => expect(print).toHaveBeenCalledTimes(1));
+    const area = printArea();
+    expect(within(area).getByText("Minha Clínica")).toBeInTheDocument();
+    expect(within(area).getByText("Maria Souza")).toBeInTheDocument();
+    expect(within(area).getByText(/Vitamina D/)).toBeInTheDocument();
+    expect(within(area).getByText(/Dose: 2000 UI/)).toBeInTheDocument();
+    expect(within(area).getByText(/Posologia: 1x ao dia pela manhã/)).toBeInTheDocument();
+    expect(within(area).getByText("qr-8f2c1a9e")).toBeInTheDocument();
+    expect(within(area).getAllByText(/Dra\. Helena Médica/).length).toBeGreaterThan(0);
+    expect(within(area).getByRole("img", { name: "QR code do código de verificação qr-8f2c1a9e" })).toHaveAttribute("src", "data:image/png;base64,QR");
+    expect(within(area).getByText("Documento gerado pelo sistema · Minha Clínica")).toBeInTheDocument();
+
+    // draft prescription (João) does not expose the print button
+    await user.click(screen.getByRole("button", { name: "João Lima" }));
+    await user.click(screen.getByRole("tab", { name: "Receitas" }));
+    const draftCard = (await screen.findByText(/Simples ·/)).closest("article")!;
+    expect(within(draftCard).queryByRole("button", { name: "Imprimir / Salvar PDF" })).not.toBeInTheDocument();
+    print.mockRestore();
+  });
+
+  it("prints the evolution summary with the latest AI reading and the timeline", async () => {
+    const print = vi.spyOn(window, "print").mockImplementation(() => {});
+    signIn("doctor");
+    nav.pathname = "/clinical";
+    renderWithProviders(<ClinicalPage />);
+    const user = userEvent.setup();
+    await screen.findByRole("heading", { name: "Maria Souza", level: 2 });
+    await user.click(screen.getByRole("tab", { name: "Evolução" }));
+
+    const button = await screen.findByRole("button", { name: "Imprimir resumo da evolução" });
+    await waitFor(() => expect(button).toBeEnabled());
+    await user.click(button);
+    await waitFor(() => expect(print).toHaveBeenCalledTimes(1));
+    const area = printArea();
+    expect(within(area).getByText("Minha Clínica")).toBeInTheDocument();
+    expect(within(area).getByText("Maria Souza")).toBeInTheDocument();
+    expect(within(area).getByText("Resumo da evolução")).toBeInTheDocument();
+    expect(within(area).getAllByText(/Evolução de Maria Souza: peso em queda/).length).toBeGreaterThan(0);
+    expect(within(area).getByText("Nível de atenção")).toBeInTheDocument();
+    expect(within(area).getByText("Linha do tempo do paciente")).toBeInTheDocument();
+    expect(within(area).getAllByText("Prontuário SOAP (validado)").length).toBeGreaterThan(0);
+    expect(within(area).getByText("Exame · Lab Central")).toBeInTheDocument();
+    expect(within(area).getByText("Documento gerado pelo sistema · Minha Clínica")).toBeInTheDocument();
+    print.mockRestore();
+  });
+
+  it("prints only published reports in the Consultório", async () => {
+    const print = vi.spyOn(window, "print").mockImplementation(() => {});
+    signIn("doctor");
+    nav.pathname = "/clinical";
+    renderWithProviders(<ClinicalPage />);
+    const user = userEvent.setup();
+    await screen.findByRole("heading", { name: "Maria Souza", level: 2 });
+    await user.click(screen.getByRole("tab", { name: "Relatórios" }));
+    await screen.findByText("Seu plano dos próximos 90 dias");
+
+    const draftCard = screen.getByText("Rascunho interno").closest("article")!;
+    expect(within(draftCard).queryByRole("button", { name: "Imprimir / Salvar PDF" })).not.toBeInTheDocument();
+    const publishedCard = screen.getByText("Seu plano dos próximos 90 dias").closest("article")!;
+    await user.click(within(publishedCard).getByRole("button", { name: "Imprimir / Salvar PDF" }));
+    await waitFor(() => expect(print).toHaveBeenCalledTimes(1));
+    const area = printArea();
+    expect(within(area).getByText("Minha Clínica")).toBeInTheDocument();
+    expect(within(area).getByText("Maria Souza")).toBeInTheDocument();
+    expect(within(area).getByText("Seu plano dos próximos 90 dias")).toBeInTheDocument();
+    expect(within(area).getByText(/Sua energia melhorou/)).toBeInTheDocument();
+    expect(within(area).getByText(/3 caminhadas por semana/)).toBeInTheDocument();
+    expect(within(area).getAllByText(/Dra\. Helena Médica/).length).toBeGreaterThan(0);
+    expect(within(area).getByText("Documento gerado pelo sistema · Minha Clínica")).toBeInTheDocument();
+    print.mockRestore();
+  });
+});
+
 describe("patient portal", () => {
   it("shows only published reports and signed prescriptions, escalates check-in and toggles consent", async () => {
     signIn("patient");
@@ -434,6 +580,27 @@ describe("patient portal", () => {
     expect(await screen.findByRole("button", { name: "exame-paciente.png" })).toBeInTheDocument();
     expect(screen.getByText(/Lab Portal/)).toBeInTheDocument();
     open.mockRestore();
+  });
+
+  it("prints a published report from the patient portal", async () => {
+    const print = vi.spyOn(window, "print").mockImplementation(() => {});
+    signIn("patient");
+    nav.pathname = "/portal";
+    renderWithProviders(<PatientPortalPage />);
+    const user = userEvent.setup();
+
+    const reportCard = (await screen.findByText("Seu plano dos próximos 90 dias")).closest("article")!;
+    await user.click(within(reportCard).getByRole("button", { name: "Imprimir / Salvar PDF" }));
+    await waitFor(() => expect(print).toHaveBeenCalledTimes(1));
+    const area = printArea();
+    expect(within(area).getByText("Minha Clínica")).toBeInTheDocument();
+    expect(within(area).getByText("Paulo Paciente")).toBeInTheDocument();
+    expect(within(area).getByText("Seu plano dos próximos 90 dias")).toBeInTheDocument();
+    expect(within(area).getByText(/Sua energia melhorou/)).toBeInTheDocument();
+    expect(within(area).getByText(/3 caminhadas por semana/)).toBeInTheDocument();
+    expect(within(area).queryByText("Rascunho interno")).not.toBeInTheDocument();
+    expect(within(area).getByText("Documento gerado pelo sistema · Minha Clínica")).toBeInTheDocument();
+    print.mockRestore();
   });
 
   it("does not let a patient open the reception agenda", async () => {
